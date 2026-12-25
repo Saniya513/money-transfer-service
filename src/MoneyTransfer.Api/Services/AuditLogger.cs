@@ -1,0 +1,35 @@
+using System.Text.Json;
+using MoneyTransfer.Api.Data;
+using MoneyTransfer.Api.Domain;
+using MoneyTransfer.Api.Infrastructure;
+
+namespace MoneyTransfer.Api.Services;
+
+/// <summary>
+/// Adds audit rows to the current unit of work. It does not save on its own: the row is saved by
+/// the same SaveChanges and database transaction as the change it describes.
+/// </summary>
+public class AuditLogger(AppDbContext db, IHttpContextAccessor http, TimeProvider clock)
+{
+    public void Add(string action, string entityType, object? entityId, object? details = null, Guid? actorId = null, string? actorEmail = null)
+    {
+        var user = http.HttpContext?.User;
+        if (actorId is null && user?.Identity?.IsAuthenticated == true)
+        {
+            actorId = user.GetUserId();
+            actorEmail ??= user.GetEmail();
+        }
+
+        db.AuditLogs.Add(new AuditLog
+        {
+            ActorId = actorId,
+            ActorEmail = actorEmail,
+            Action = action,
+            EntityType = entityType,
+            EntityId = entityId?.ToString(),
+            Details = details is null ? null : JsonSerializer.Serialize(details, JsonSerializerOptions.Web),
+            IpAddress = http.HttpContext?.Connection.RemoteIpAddress?.ToString(),
+            CreatedAt = clock.GetUtcNow(),
+        });
+    }
+}

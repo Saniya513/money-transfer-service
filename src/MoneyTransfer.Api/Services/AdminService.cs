@@ -1,0 +1,154 @@
+using System.Data;
+using Microsoft.EntityFrameworkCore;
+using MoneyTransfer.Api.Contracts;
+using MoneyTransfer.Api.Data;
+using MoneyTransfer.Api.Domain;
+using MoneyTransfer.Api.Fraud;
+using MoneyTransfer.Api.Infrastructure;
+
+namespace MoneyTransfer.Api.Services;
+
+/// <summary>
+/// What admins can do. Admins can release or refund held money and freeze accounts, but they can't
+/// send a customer's money anywhere else: a separation of duties, like in a real bank.
+/// </summary>
+public class AdminService(AppDbContext db, AuditLogger audit, TransferService transfers, IFraudChecker fraud, TimeProvider clock)
+{
+    public async Task<IReadOnlyList<TransactionResponse>> ListTransfersAsync(TransactionStatus? status, CancellationToken ct)
+    {
+        var query = db.Transactions.AsNoTracking()
+            .Include(t => t.FromAccount).Include(t => t.ToAccount)
+            .Where(t => t.Kind == TransactionKind.Transfer);
+        if (status is not null) query = query.Where(t => t.Status == status);
+        var list = await query.OrderByDescending(t => t.CreatedAt).Take(200).ToListAsync(ct);
+        return list.Select(t => t.ToResponse()).ToList();
+    }
+
+    /// <summary>Releases held money to the receiver.</summary>
+    public async Task<TransactionResponse> ApproveAsync(Guid adminId, Guid transactionId, CancellationToken ct)
+    {
+        TransactionResponse result;
+        await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct))
+        {
+            var t = await LockHeldAsync(transactionId, ct);
+            var accounts = await RowLocks.LockAccountsAsync(db, [t.FromAccountId!.Value, t.ToAccountId], ct);
+            var from = accounts[t.FromAccountId.Value];
+            var to = accounts[t.ToAccountId];
+            if (to.Status != AccountStatus.Active)
+                throw AppException.Conflict("The receiving account is frozen. Reject this transfer to refund the sender instead.");
+
+            var now = clock.GetUtcNow();
+            transfers.Credit(to, t, $"Transfer from {from.AccountNumber} (released after review)", now);
+            t.Status = TransactionStatus.Completed;
+            t.ReviewedById = adminId;
+            t.ReviewedAt = now;
+            audit.Add(AuditActions.TransferApproved, nameof(Transaction), t.Id, new { t.Amount, to = to.AccountNumber });
+
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            result = t.ToResponse(from, to);
+        }
+
+        // Tell the fraud checker after the commit. A failure here must never undo the approval.
+        await fraud.ReportOutcomeAsync(transactionId, TransactionStatus.Completed, result.ReviewedAt!.Value, ct);
+        return result;
+    }
+
+    /// <summary>Refunds held money to the sender. The refund is a new ledger entry; nothing is deleted.</summary>
+    public async Task<TransactionResponse> RejectAsync(Guid adminId, Guid transactionId, RejectRequest request, CancellationToken ct)
+    {
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrEmpty(reason) || reason.Length > 300)
+            throw AppException.BadRequest("Give a reason (up to 300 characters). The customer will see it.");
+
+        TransactionResponse result;
+        await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct))
+        {
+            var t = await LockHeldAsync(transactionId, ct);
+            var accounts = await RowLocks.LockAccountsAsync(db, [t.FromAccountId!.Value, t.ToAccountId], ct);
+            var from = accounts[t.FromAccountId.Value];
+            var to = accounts[t.ToAccountId];
+
+            var now = clock.GetUtcNow();
+            from.Balance += t.Amount;
+            db.LedgerEntries.Add(new LedgerEntry
+            {
+                AccountId = from.Id,
+                TransactionId = t.Id,
+                Amount = t.Amount,
+                BalanceAfter = from.Balance,
+                Description = $"Refund: transfer to {to.AccountNumber} was reversed",
+                CreatedAt = now,
+            });
+            t.Status = TransactionStatus.Reversed;
+            t.StatusReason = reason;
+            t.ReviewedById = adminId;
+            t.ReviewedAt = now;
+            audit.Add(AuditActions.TransferReversed, nameof(Transaction), t.Id, new { t.Amount, from = from.AccountNumber, reason });
+
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            result = t.ToResponse(from, to);
+        }
+
+        await fraud.ReportOutcomeAsync(transactionId, TransactionStatus.Reversed, result.ReviewedAt!.Value, ct);
+        return result;
+    }
+
+    public async Task<IReadOnlyList<AdminAccountResponse>> ListAccountsAsync(string? search, CancellationToken ct)
+    {
+        var query = db.Accounts.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim().ToLowerInvariant();
+            query = query.Where(a => a.AccountNumber.StartsWith(s) || a.Owner!.Email.Contains(s) || a.Owner.FullName.ToLower().Contains(s));
+        }
+        return await query.OrderBy(a => a.Owner!.Email).ThenBy(a => a.CreatedAt).Take(200)
+            .Select(a => new AdminAccountResponse(a.Id, a.AccountNumber, a.Type, a.Balance, a.Status, a.Owner!.Email, a.Owner.FullName, a.CreatedAt))
+            .ToListAsync(ct);
+    }
+
+    public async Task<AccountResponse> SetFrozenAsync(Guid accountId, bool frozen, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        // Locking means a freeze waits for any transfer already in progress on this account to finish.
+        var account = (await RowLocks.LockAccountsAsync(db, [accountId], ct)).GetValueOrDefault(accountId)
+            ?? throw AppException.NotFound("Account not found.");
+        var target = frozen ? AccountStatus.Frozen : AccountStatus.Active;
+        if (account.Status != target)
+        {
+            account.Status = target;
+            audit.Add(frozen ? AuditActions.AccountFrozen : AuditActions.AccountUnfrozen, nameof(Account), account.Id, new { account.AccountNumber });
+            await db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct);
+        return account.ToResponse();
+    }
+
+    public async Task<PagedResponse<AuditLogResponse>> SearchAuditAsync(
+        string? actorEmail, string? action, DateTimeOffset? from, DateTimeOffset? to, int page, int pageSize, CancellationToken ct)
+    {
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var query = db.AuditLogs.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(actorEmail)) query = query.Where(a => a.ActorEmail!.Contains(actorEmail.Trim().ToLower()));
+        if (!string.IsNullOrWhiteSpace(action)) query = query.Where(a => a.Action == action.Trim());
+        if (from is not null) query = query.Where(a => a.CreatedAt >= from);
+        if (to is not null) query = query.Where(a => a.CreatedAt < to);
+
+        var total = await query.CountAsync(ct);
+        var items = await query.OrderByDescending(a => a.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(a => new AuditLogResponse(a.Id, a.ActorId, a.ActorEmail, a.Action, a.EntityType, a.EntityId, a.Details, a.IpAddress, a.CreatedAt))
+            .ToListAsync(ct);
+        return new PagedResponse<AuditLogResponse>(items, page, pageSize, total);
+    }
+
+    private async Task<Transaction> LockHeldAsync(Guid id, CancellationToken ct)
+    {
+        var t = await RowLocks.LockTransactionAsync(db, id, ct) ?? throw AppException.NotFound("Transfer not found.");
+        if (t.Status != TransactionStatus.OnHold)
+            throw AppException.Conflict($"Only transfers on hold can be reviewed. This one is {t.Status}.");
+        return t;
+    }
+}
