@@ -1,5 +1,7 @@
 # Money Transfer Service
 
+[![CI](https://github.com/Saniya513/money-transfer-service/actions/workflows/ci.yml/badge.svg)](https://github.com/Saniya513/money-transfer-service/actions/workflows/ci.yml)
+
 A bank-style web app where customers open accounts and send money to each other, and admins review suspicious transfers.
 
 It's built around three promises that real payment systems have to keep:
@@ -11,6 +13,8 @@ It's built around three promises that real payment systems have to keep:
 **Stack:** C# / .NET 10 · ASP.NET Core Web API · Entity Framework Core · PostgreSQL · React 19 + TypeScript (Vite) · xUnit · Docker · GitHub Actions
 
 > All people, accounts and amounts in this project are made up. It isn't connected to any real bank.
+>
+> I used AI coding tools for help along the way, as many developers do today.
 
 | Customer: accounts | Customer: send money | Admin: review queue |
 |---|---|---|
