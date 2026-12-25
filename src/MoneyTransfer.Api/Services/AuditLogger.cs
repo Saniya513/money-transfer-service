@@ -19,6 +19,9 @@ public class AuditLogger(AppDbContext db, IHttpContextAccessor http, TimeProvide
             actorId = user.GetUserId();
             actorEmail ??= user.GetEmail();
         }
+        // No logged-in user and no HTTP request at all means the app itself did it (e.g. the demo seeder).
+        if (actorId is null && actorEmail is null && http.HttpContext is null)
+            actorEmail = "system";
 
         db.AuditLogs.Add(new AuditLog
         {

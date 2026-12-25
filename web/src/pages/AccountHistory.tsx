@@ -1,0 +1,77 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { api, money, when, type Account, type Paged, type HistoryItem } from '../api'
+import Badge from '../components/Badge'
+import ErrorNote from '../components/ErrorNote'
+
+export default function AccountHistory() {
+  const { id = '' } = useParams()
+  const [account, setAccount] = useState<Account | null>(null)
+  const [history, setHistory] = useState<Paged<HistoryItem> | null>(null)
+  const [page, setPage] = useState(1)
+  const [error, setError] = useState<string | null>(null)
+  const [amount, setAmount] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      const [a, h] = await Promise.all([api.account(id), api.history(id, page)])
+      setAccount(a); setHistory(h)
+    } catch (e) { setError((e as Error).message) }
+  }, [id, page])
+  useEffect(() => { load() }, [load])
+
+  const deposit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true); setError(null)
+    try {
+      await api.deposit(id, Number(amount), 'Deposit', crypto.randomUUID())
+      setAmount(''); setPage(1); await load()
+    } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+  }
+
+  if (!account) return <><ErrorNote error={error} /><p className="muted">Loading…</p></>
+  const pages = history ? Math.max(1, Math.ceil(history.totalCount / history.pageSize)) : 1
+
+  return (
+    <>
+      <p><Link to="/accounts">← My accounts</Link></p>
+      <div className="page-head">
+        <div>
+          <h1>{account.type} <span className="mono muted">{account.accountNumber}</span></h1>
+          <p className="balance">{money(account.balance)} {account.status === 'Frozen' && <Badge status="Frozen" />}</p>
+        </div>
+        <form className="row" onSubmit={deposit}>
+          <input id="depositAmount" type="number" min="0.01" max="10000" step="0.01" placeholder="Amount" aria-label="Deposit amount"
+            value={amount} onChange={e => setAmount(e.target.value)} required />
+          <button disabled={busy || account.status === 'Frozen'}>Pretend deposit</button>
+        </form>
+      </div>
+      <ErrorNote error={error} />
+      <div className="card flush">
+        <table>
+          <thead><tr><th>Date</th><th>Description</th><th>Status</th><th className="num">Amount</th><th className="num">Balance</th></tr></thead>
+          <tbody>
+            {history?.items.map(h => (
+              <tr key={h.id}>
+                <td className="nowrap">{when(h.createdAt)}</td>
+                <td>{h.description}</td>
+                <td>{h.status !== 'Completed' && <Badge status={h.status} />}</td>
+                <td className={`num ${h.amount < 0 ? 'out' : 'in'}`}>{h.amount > 0 ? '+' : ''}{money(h.amount)}</td>
+                <td className="num">{money(h.balanceAfter)}</td>
+              </tr>
+            ))}
+            {history?.items.length === 0 && <tr><td colSpan={5} className="muted center">No activity yet. Make a pretend deposit to add money.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {pages > 1 && (
+        <div className="row pager">
+          <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Newer</button>
+          <span className="muted">Page {page} of {pages}</span>
+          <button disabled={page >= pages} onClick={() => setPage(p => p + 1)}>Older</button>
+        </div>
+      )}
+    </>
+  )
+}

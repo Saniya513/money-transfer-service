@@ -1,0 +1,114 @@
+// A small typed wrapper around fetch for the Money Transfer API.
+
+export type Role = 'Customer' | 'Admin'
+export type AccountType = 'Chequing' | 'Savings'
+export type AccountStatus = 'Active' | 'Frozen'
+export type TransactionKind = 'Deposit' | 'Transfer'
+export type TransactionStatus = 'Completed' | 'Rejected' | 'OnHold' | 'Reversed'
+
+export interface User { id: string; email: string; fullName: string; role: Role }
+export interface AuthResponse { token: string; expiresAt: string; user: User }
+export interface Account {
+  id: string; accountNumber: string; type: AccountType; currency: string
+  balance: number; status: AccountStatus; createdAt: string
+}
+export interface FlagReason { code: string; message: string }
+export interface Transaction {
+  id: string; kind: TransactionKind; status: TransactionStatus; amount: number; currency: string
+  fromAccountNumber: string | null; toAccountNumber: string; description: string | null
+  flagReasons: FlagReason[]; statusReason: string | null; createdAt: string; reviewedAt: string | null
+}
+export interface HistoryItem {
+  id: number; transactionId: string; kind: TransactionKind; status: TransactionStatus
+  amount: number; balanceAfter: number; description: string; createdAt: string
+}
+export interface Paged<T> { items: T[]; page: number; pageSize: number; totalCount: number }
+export interface AdminAccount {
+  id: string; accountNumber: string; type: AccountType; balance: number; status: AccountStatus
+  ownerEmail: string; ownerName: string; createdAt: string
+}
+export interface AuditEntry {
+  id: number; actorId: string | null; actorEmail: string | null; action: string; entityType: string
+  entityId: string | null; details: string | null; ipAddress: string | null; createdAt: string
+}
+
+/** An error answer from the API, in Problem Details form. A rejected transfer carries the saved transaction. */
+export class ApiError extends Error {
+  status: number
+  transaction?: Transaction
+  constructor(status: number, message: string, transaction?: Transaction) {
+    super(message)
+    this.status = status
+    this.transaction = transaction
+  }
+}
+
+const TOKEN_KEY = 'mts.token'
+export const tokenStore = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+}
+
+let onUnauthorized: () => void = () => {}
+export const setUnauthorizedHandler = (fn: () => void) => { onUnauthorized = fn }
+
+async function request<T>(method: string, url: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+  const token = tokenStore.get()
+  const response = await fetch(url, {
+    method,
+    headers: {
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+
+  if (response.status === 401 && token) onUnauthorized()
+  const text = await response.text()
+  const data = text ? JSON.parse(text) : undefined
+  if (!response.ok) {
+    const message = data?.detail ?? data?.title ?? (response.status === 429 ? 'Too many tries. Wait a minute and try again.' : `Request failed (${response.status})`)
+    throw new ApiError(response.status, message, data?.transaction)
+  }
+  return data as T
+}
+
+export const api = {
+  register: (email: string, password: string, fullName: string) =>
+    request<AuthResponse>('POST', '/api/auth/register', { email, password, fullName }),
+  login: (email: string, password: string) => request<AuthResponse>('POST', '/api/auth/login', { email, password }),
+  me: () => request<User>('GET', '/api/auth/me'),
+
+  accounts: () => request<Account[]>('GET', '/api/accounts'),
+  account: (id: string) => request<Account>('GET', `/api/accounts/${id}`),
+  openAccount: (type: AccountType) => request<Account>('POST', '/api/accounts', { type }),
+  history: (id: string, page = 1) => request<Paged<HistoryItem>>('GET', `/api/accounts/${id}/history?page=${page}&pageSize=20`),
+  deposit: (id: string, amount: number, description: string, key: string) =>
+    request<Transaction>('POST', `/api/accounts/${id}/deposits`, { amount, description }, { 'Idempotency-Key': key }),
+
+  /** The key must be the same on every retry of this one payment, and new for the next payment. */
+  transfer: (fromAccountId: string, toAccountNumber: string, amount: number, description: string, key: string) =>
+    request<Transaction>('POST', '/api/transfers', { fromAccountId, toAccountNumber, amount, description }, { 'Idempotency-Key': key }),
+
+  adminTransfers: (status?: TransactionStatus) =>
+    request<Transaction[]>('GET', `/api/admin/transfers${status ? `?status=${status}` : ''}`),
+  approve: (id: string) => request<Transaction>('POST', `/api/admin/transfers/${id}/approve`),
+  reject: (id: string, reason: string) => request<Transaction>('POST', `/api/admin/transfers/${id}/reject`, { reason }),
+  adminAccounts: (search: string) => request<AdminAccount[]>('GET', `/api/admin/accounts?search=${encodeURIComponent(search)}`),
+  freeze: (id: string, frozen: boolean) => request<Account>('POST', `/api/admin/accounts/${id}/${frozen ? 'freeze' : 'unfreeze'}`),
+  auditLogs: (q: { actorEmail?: string; action?: string; page?: number }) => {
+    const p = new URLSearchParams()
+    if (q.actorEmail) p.set('actorEmail', q.actorEmail)
+    if (q.action) p.set('action', q.action)
+    p.set('page', String(q.page ?? 1))
+    return request<Paged<AuditEntry>>('GET', `/api/admin/audit-logs?${p}`)
+  },
+}
+
+const cad = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' })
+export const money = (n: number) => cad.format(n)
+export const when = (iso: string) =>
+  new Date(iso).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })
+export const statusLabel = (s: TransactionStatus) => (s === 'OnHold' ? 'On hold' : s)
