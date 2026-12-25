@@ -39,8 +39,9 @@ builder.Services.Configure<JwtOptions>(o =>
 });
 
 // ---------- Database ----------
-var connectionString = config.GetConnectionString("Default")
-    ?? throw new InvalidOperationException("Set ConnectionStrings__Default to a PostgreSQL connection string.");
+// Hosts such as Render give a DATABASE_URL like postgres://user:pass@host:5432/db; Npgsql needs key=value form.
+var connectionString = DatabaseUrl.ToConnectionString(config["DATABASE_URL"]) ?? config.GetConnectionString("Default")
+    ?? throw new InvalidOperationException("Set ConnectionStrings__Default (or DATABASE_URL) to a PostgreSQL connection string.");
 builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString).UseSnakeCaseNamingConvention());
 
 // ---------- App services ----------

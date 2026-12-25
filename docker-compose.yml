@@ -1,0 +1,31 @@
+# Run everything locally with one command:  docker compose up --build
+# Then open http://localhost:8080 and sign in as alice@example.com (password from .env).
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: money_transfer
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env first}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      retries: 20
+
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      ConnectionStrings__Default: Host=db;Database=money_transfer;Username=postgres;Password=${POSTGRES_PASSWORD}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Copy .env.example to .env first}
+      Demo__Seed: "true"
+      Demo__Password: ${DEMO_PASSWORD:-Demo1234!}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
