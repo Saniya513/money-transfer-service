@@ -1,8 +1,7 @@
 namespace MoneyTransfer.Api.Domain;
 
 /// <summary>
-/// One request to move money: a deposit or a transfer. (Not to be confused with a
-/// database transaction, which is how we make the money movement all-or-nothing.)
+/// A deposit or a transfer (not a database transaction).
 /// </summary>
 public class Transaction
 {

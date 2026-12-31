@@ -10,7 +10,7 @@ namespace MoneyTransfer.Api.Services;
 
 /// <summary>
 /// What admins can do. Admins can release or refund held money and freeze accounts, but they can't
-/// send a customer's money anywhere else: a separation of duties, like in a real bank.
+/// send a customer's money anywhere else.
 /// </summary>
 public class AdminService(AppDbContext db, AuditLogger audit, TransferService transfers, IFraudChecker fraud, TimeProvider clock)
 {
@@ -24,7 +24,6 @@ public class AdminService(AppDbContext db, AuditLogger audit, TransferService tr
         return list.Select(t => t.ToResponse()).ToList();
     }
 
-    /// <summary>Releases held money to the receiver.</summary>
     public async Task<TransactionResponse> ApproveAsync(Guid adminId, Guid transactionId, CancellationToken ct)
     {
         TransactionResponse result;

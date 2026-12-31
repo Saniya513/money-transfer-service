@@ -2,7 +2,6 @@ using MoneyTransfer.Api.Infrastructure;
 
 namespace MoneyTransfer.Api.Services;
 
-/// <summary>Rules every amount of money must follow.</summary>
 public static class Money
 {
     public const string Currency = "CAD";

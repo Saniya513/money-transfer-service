@@ -19,7 +19,6 @@ public class AuditLog
 
     public string? EntityId { get; set; }
 
-    /// <summary>Extra facts as JSON (stored in a jsonb column).</summary>
     public string? Details { get; set; }
 
     public string? IpAddress { get; set; }
