@@ -54,7 +54,13 @@ export default function AccountHistory() {
         <div>
           <h1>{account.type} <span className="mono muted">{account.accountNumber}</span></h1>
           <p className="balance">{money(account.balance)} {account.status !== 'Active' && <Badge status={account.status} />}</p>
-          {account.closedAt && <p className="muted">{account.status === 'Declined' ? `Not approved (${when(account.closedAt)}).` : `Closed on ${when(account.closedAt)}. Its history stays here.`}</p>}
+          {account.status === 'Declined' && account.closedAt && (
+            <div className="note bad"><strong>This account wasn't approved</strong> ({when(account.closedAt)}).{account.reviewNote && <> Our team's note: “{account.reviewNote}”</>}</div>
+          )}
+          {account.status === 'Closed' && account.closedAt && <p className="muted">Closed on {when(account.closedAt)}. Its history stays here.</p>}
+          {account.status === 'Active' && account.reviewNote && (
+            <div className="note"><strong>Your request to close this account wasn't approved.</strong> Our team's note: “{account.reviewNote}”</div>
+          )}
           {account.status === 'Pending' && <p className="muted">Our team is reviewing this new account. You can add money and send from it once it's approved.</p>}
           {account.status === 'Closing' && <p className="muted">You asked to close this account. Our team will confirm it soon. Until then it can't send or receive money.</p>}
         </div>
@@ -90,7 +96,7 @@ export default function AccountHistory() {
                 <td className="num">{money(h.balanceAfter)}</td>
               </tr>
             ))}
-            {history?.items.length === 0 && <tr><td colSpan={5} className="muted center">No activity yet. Make a pretend deposit to add money.</td></tr>}
+            {history?.items.length === 0 && <tr><td colSpan={5} className="muted center">{account.status === 'Active' ? 'No activity yet. Make a pretend deposit to add money.' : 'No activity.'}</td></tr>}
           </tbody>
         </table>
       </div>

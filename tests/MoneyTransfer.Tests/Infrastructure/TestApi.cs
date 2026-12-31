@@ -13,7 +13,7 @@ namespace MoneyTransfer.Tests.Infrastructure;
 public static class TestApi
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
-    public const string Password = "Passw0rd!";
+    public const string Password = "Passw0rd!42";
 
     public static string NewEmail(string name = "user") => $"{name}-{Guid.NewGuid():N}@example.com";
 

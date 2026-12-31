@@ -21,6 +21,14 @@ export const actionLabel: Record<string, string> = {
   TransferReversed: 'Held transfer rejected',
 }
 
+/** The action name for one row: a new account that still needed approval was requested, not opened. */
+export function actionName(e: AuditEntry) {
+  if (e.action === 'AccountOpened') {
+    try { if (JSON.parse(e.details ?? '{}').status === 'Pending') return 'Account requested' } catch { /* show the plain label */ }
+  }
+  return actionLabel[e.action] ?? e.action
+}
+
 export const isBadAction = (action: string) =>
   ['LoginFailed', 'AccountDeclined', 'TransferRejected', 'TransferReversed', 'AccountFrozen', 'TransferHeld'].includes(action)
 
@@ -49,7 +57,9 @@ function sentence(e: AuditEntry): string {
     case 'UserRegistered': return 'New customer profile.'
     case 'LoginSucceeded': return ''
     case 'LoginFailed': return 'Wrong email or password.'
-    case 'AccountOpened': return `Opened ${accountType(d.type)}account ${d.accountNumber}.${d.status === 'Pending' ? ' Waiting for approval.' : ''}`
+    case 'AccountOpened': return d.status === 'Pending'
+      ? `Requested a new ${accountType(d.type)}account ${d.accountNumber}. Waiting for approval.`
+      : `Opened ${accountType(d.type)}account ${d.accountNumber}.`
     case 'AccountClosed': return `Closed account ${d.accountNumber}.`
     case 'AccountCloseRequested': return `Asked to close account ${d.accountNumber}. Waiting for an admin.`
     case 'AccountCloseRejected': return `Rejected the request to close ${d.accountNumber}. It's active again. Reason: ${d.reason}`

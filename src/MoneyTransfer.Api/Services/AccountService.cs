@@ -18,7 +18,7 @@ public class AccountService(AppDbContext db, AuditLogger audit, IOptions<LimitsO
         await db.Accounts.AsNoTracking()
             .Where(a => a.OwnerId == userId)
             .OrderBy(a => a.CreatedAt)
-            .Select(a => new AccountResponse(a.Id, a.AccountNumber, a.Type, a.Currency, a.Balance, a.Status, a.CreatedAt, a.ClosedAt))
+            .Select(a => new AccountResponse(a.Id, a.AccountNumber, a.Type, a.Currency, a.Balance, a.Status, a.CreatedAt, a.ClosedAt, a.ReviewNote))
             .ToListAsync(ct);
 
     public async Task<AccountResponse> GetAsync(Guid userId, Guid accountId, CancellationToken ct) =>
@@ -110,6 +110,7 @@ public class AccountService(AppDbContext db, AuditLogger audit, IOptions<LimitsO
         if (account.Status == AccountStatus.Active && limits.Value.AccountChangesNeedApproval)
         {
             account.Status = AccountStatus.Closing;
+            account.ReviewNote = null; // a remark on an earlier refused request no longer applies
             audit.Add(AuditActions.AccountCloseRequested, nameof(Account), account.Id, new { account.AccountNumber });
         }
         else

@@ -41,6 +41,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(a => a.Currency).HasMaxLength(3).IsFixedLength();
             e.HasIndex(a => a.OwnerId);
             e.Property(a => a.IdempotencyKey).HasMaxLength(100);
+            e.Property(a => a.ReviewNote).HasMaxLength(300);
             e.HasIndex(a => new { a.OwnerId, a.IdempotencyKey }).IsUnique()
                 .HasFilter("idempotency_key IS NOT NULL").HasDatabaseName(AccountIdempotencyIndex);
             e.HasOne(a => a.Owner).WithMany(u => u.Accounts).HasForeignKey(a => a.OwnerId).OnDelete(DeleteBehavior.Restrict);

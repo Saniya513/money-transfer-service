@@ -39,7 +39,7 @@ export default function AdminAccounts() {
           <tbody>
             {items?.map(a => (
               <tr key={a.id}>
-                <td><span className="mono">{a.accountNumber}</span><div className="muted small">{a.type} · opened {when(a.createdAt)}</div></td>
+                <td><span className="mono">{a.accountNumber}</span><div className="muted small">{a.type} · {a.status === 'Pending' || a.status === 'Declined' ? 'requested' : 'opened'} {when(a.createdAt)}</div></td>
                 <td>{a.ownerName}<div className="muted small">{a.ownerEmail}</div></td>
                 <td className="num">{money(a.balance)}</td>
                 <td><Badge status={a.status} /></td>

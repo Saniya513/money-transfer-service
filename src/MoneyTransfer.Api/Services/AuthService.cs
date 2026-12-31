@@ -115,9 +115,27 @@ public class AuthService(
         return value;
     }
 
+    /// <summary>
+    /// Rules for new passwords. Existing passwords are only checked against their hash at sign-in,
+    /// so tightening these rules never locks anyone out.
+    /// </summary>
+    public static IReadOnlyList<string> PasswordProblems(string? password)
+    {
+        password ??= "";
+        var problems = new List<string>();
+        if (password.Length < 8) problems.Add("at least 8 characters");
+        if (password.Length > 128) problems.Add("at most 128 characters");
+        if (!password.Any(char.IsUpper)) problems.Add("a capital letter");
+        if (!password.Any(char.IsLower)) problems.Add("a lowercase letter");
+        if (password.Count(char.IsDigit) < 2) problems.Add("at least 2 numbers");
+        if (!password.Any(c => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c))) problems.Add("a special character, like ! or #");
+        return problems;
+    }
+
     private static void ValidatePassword(string? password)
     {
-        if (password is null || password.Length < 8 || !password.Any(char.IsLetter) || !password.Any(char.IsDigit))
-            throw AppException.BadRequest("Password must be at least 8 characters and include a letter and a number.");
+        var problems = PasswordProblems(password);
+        if (problems.Count > 0)
+            throw AppException.BadRequest($"Password needs {string.Join(", ", problems)}.");
     }
 }
