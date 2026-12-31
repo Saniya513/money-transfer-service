@@ -31,8 +31,16 @@ public class AuditLogger(AppDbContext db, IHttpContextAccessor http, TimeProvide
             EntityType = entityType,
             EntityId = entityId?.ToString(),
             Details = details is null ? null : JsonSerializer.Serialize(details, JsonSerializerOptions.Web),
-            IpAddress = http.HttpContext?.Connection.RemoteIpAddress?.ToString(),
+            IpAddress = ClientIp(),
             CreatedAt = clock.GetUtcNow(),
         });
+    }
+
+    /// <summary>IPv4 callers can show up as "::ffff:1.2.3.4" on a dual-stack server; store them as "1.2.3.4".</summary>
+    private string? ClientIp()
+    {
+        var ip = http.HttpContext?.Connection.RemoteIpAddress;
+        if (ip is null) return null;
+        return (ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip).ToString();
     }
 }
