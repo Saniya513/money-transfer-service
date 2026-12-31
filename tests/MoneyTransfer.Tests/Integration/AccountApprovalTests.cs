@@ -78,6 +78,7 @@ public class AccountApprovalTests(ApprovalApiFactory factory) : IClassFixture<Ap
         Assert.Equal(AccountStatus.Declined, after.Status);
         Assert.NotNull(after.ClosedAt);
         Assert.Equal("Could not verify identity", after.ReviewNote); // the customer sees the admin's remark
+        Assert.NotNull(after.ReviewedAt);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/admin/accounts/{target.Id}/approve", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/admin/accounts/{target.Id}/freeze", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await alice.DepositAsync(target.Id, 5m)).StatusCode);

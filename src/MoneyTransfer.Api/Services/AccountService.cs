@@ -18,7 +18,7 @@ public class AccountService(AppDbContext db, AuditLogger audit, IOptions<LimitsO
         await db.Accounts.AsNoTracking()
             .Where(a => a.OwnerId == userId)
             .OrderBy(a => a.CreatedAt)
-            .Select(a => new AccountResponse(a.Id, a.AccountNumber, a.Type, a.Currency, a.Balance, a.Status, a.CreatedAt, a.ClosedAt, a.ReviewNote))
+            .Select(a => new AccountResponse(a.Id, a.AccountNumber, a.Type, a.Currency, a.Balance, a.Status, a.CreatedAt, a.ClosedAt, a.ReviewNote, a.ReviewedAt))
             .ToListAsync(ct);
 
     public async Task<AccountResponse> GetAsync(Guid userId, Guid accountId, CancellationToken ct) =>
@@ -146,6 +146,29 @@ public class AccountService(AppDbContext db, AuditLogger audit, IOptions<LimitsO
             .Select(l => new HistoryItem(l.Id, l.TransactionId, l.Transaction!.Kind, l.Transaction.Status, l.Amount, l.BalanceAfter, l.Description, l.CreatedAt))
             .ToListAsync(ct);
         return new PagedResponse<HistoryItem>(items, page, pageSize, total);
+    }
+
+    /// <summary>One transaction on one of the user's accounts. 404 unless it touched that account's ledger.</summary>
+    public async Task<AccountTransactionDetails> TransactionAsync(Guid userId, Guid accountId, Guid transactionId, CancellationToken ct)
+    {
+        var account = await FindOwnedAsync(userId, accountId, ct);
+        var entries = await db.LedgerEntries.AsNoTracking()
+            .Where(l => l.AccountId == accountId && l.TransactionId == transactionId)
+            .OrderBy(l => l.Id)
+            .Select(l => new LedgerLine(l.Amount, l.BalanceAfter, l.Description, l.CreatedAt))
+            .ToListAsync(ct);
+        if (entries.Count == 0) throw AppException.NotFound("Transaction not found.");
+
+        var t = await db.Transactions.AsNoTracking()
+            .Include(x => x.FromAccount).Include(x => x.ToAccount)
+            .SingleAsync(x => x.Id == transactionId, ct);
+        var incoming = t.ToAccountId == account.Id;
+        // The receiver doesn't see why the sender's transfer was checked, or an admin's note to the sender.
+        var reasons = incoming ? [] : Fraud.CustomerReasons.For(t.FlagReasons);
+        return new AccountTransactionDetails(
+            t.Id, t.Kind, t.Status, incoming, t.Amount, t.Currency,
+            t.FromAccount?.AccountNumber, t.ToAccount!.AccountNumber, t.Description,
+            incoming ? null : t.StatusReason, reasons, t.CreatedAt, t.ReviewedAt, entries);
     }
 
     /// <summary>A pretend deposit (like cash at a branch). Idempotent: retrying with the same key adds the money once.</summary>

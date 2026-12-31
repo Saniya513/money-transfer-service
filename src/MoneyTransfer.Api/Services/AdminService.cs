@@ -172,6 +172,7 @@ public class AdminService(AppDbContext db, AuditLogger audit, TransferService tr
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         var account = (await RowLocks.LockAccountsAsync(db, [accountId], ct)).GetValueOrDefault(accountId)
             ?? throw AppException.NotFound("Account not found.");
+        account.ReviewedAt = clock.GetUtcNow();
         switch (account.Status, approve)
         {
             case (AccountStatus.Pending, true):

@@ -39,6 +39,11 @@ public class AccountsController(AccountService accounts) : ControllerBase
     public async Task<ActionResult<PagedResponse<HistoryItem>>> History(Guid id, CancellationToken ct, int page = 1, int pageSize = 20) =>
         Ok(await accounts.HistoryAsync(User.GetUserId(), id, page, pageSize, ct));
 
+    /// <summary>One transaction on this account: what happened, when, and the balance after each step.</summary>
+    [HttpGet("{id:guid}/transactions/{transactionId:guid}")]
+    public async Task<ActionResult<AccountTransactionDetails>> Transaction(Guid id, Guid transactionId, CancellationToken ct) =>
+        Ok(await accounts.TransactionAsync(User.GetUserId(), id, transactionId, ct));
+
     /// <summary>A pretend deposit. Needs an Idempotency-Key header.</summary>
     [HttpPost("{id:guid}/deposits")]
     public async Task<IActionResult> Deposit(
