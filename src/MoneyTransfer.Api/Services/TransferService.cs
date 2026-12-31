@@ -77,6 +77,7 @@ public class TransferService(
             verdict = await fraud.CheckAsync(new FraudCheckRequest(
                 transaction.Id, from.Id, to.Id, userId, request.Amount, from.Currency, now, from.CreatedAt), ct);
             transaction.FlagReasons = verdict.Reasons.ToList();
+            transaction.CheckedBy = verdict.Source;
             if (verdict.Decision == FraudDecision.Reject)
                 problem = string.Join(" ", CustomerReasons.For(verdict.Reasons).Select(r => r.Message));
         }

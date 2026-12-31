@@ -63,6 +63,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(t => t.Currency).HasMaxLength(3).IsFixedLength();
             e.Property(t => t.Description).HasMaxLength(140);
             e.Property(t => t.StatusReason).HasMaxLength(300);
+            e.Property(t => t.CheckedBy).HasMaxLength(40);
             e.Property(t => t.FlagReasons)
                 .HasColumnType("jsonb")
                 .HasConversion(

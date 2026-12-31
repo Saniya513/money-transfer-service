@@ -19,6 +19,7 @@ public class HttpFraudChecker(
     ILogger<HttpFraudChecker> logger) : IFraudChecker
 {
     public const string SourceName = "fraud-alert-service";
+    public const string FallbackSourceName = "local-rules-fallback";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -51,7 +52,7 @@ public class HttpFraudChecker(
         {
             if (ct.IsCancellationRequested) throw;
             logger.LogWarning(ex, "Fraud service unavailable for transfer {TransferId}; using built-in rules.", request.TransferId);
-            return await fallback.CheckAsync(request, ct);
+            return await fallback.CheckAsync(request, ct) with { Source = FallbackSourceName };
         }
     }
 

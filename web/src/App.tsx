@@ -5,6 +5,7 @@ import Accounts from './pages/Accounts'
 import AccountHistory from './pages/AccountHistory'
 import SendMoney from './pages/SendMoney'
 import ReviewQueue from './pages/ReviewQueue'
+import ReviewDetails from './pages/ReviewDetails'
 import AuditLog from './pages/AuditLog'
 import AdminAccounts from './pages/AdminAccounts'
 
@@ -42,6 +43,7 @@ export default function App() {
           {isAdmin ? (
             <>
               <Route path="/admin/review" element={<ReviewQueue />} />
+              <Route path="/admin/review/:id" element={<ReviewDetails />} />
               <Route path="/admin/accounts" element={<AdminAccounts />} />
               <Route path="/admin/audit" element={<AuditLog />} />
               <Route path="*" element={<Navigate to="/admin/review" replace />} />

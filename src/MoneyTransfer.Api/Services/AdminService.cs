@@ -14,15 +14,58 @@ namespace MoneyTransfer.Api.Services;
 /// </summary>
 public class AdminService(AppDbContext db, AuditLogger audit, TransferService transfers, IFraudChecker fraud, TimeProvider clock)
 {
-    public async Task<IReadOnlyList<TransactionResponse>> ListTransfersAsync(TransactionStatus? status, CancellationToken ct)
+    public async Task<IReadOnlyList<AdminTransferResponse>> ListTransfersAsync(TransactionStatus? status, CancellationToken ct)
     {
-        var query = db.Transactions.AsNoTracking()
-            .Include(t => t.FromAccount).Include(t => t.ToAccount)
-            .Where(t => t.Kind == TransactionKind.Transfer);
+        var query = TransfersWithOwners();
         if (status is not null) query = query.Where(t => t.Status == status);
         var list = await query.OrderByDescending(t => t.CreatedAt).Take(200).ToListAsync(ct);
-        return list.Select(t => t.ToResponse()).ToList();
+        return list.Select(ToAdminResponse).ToList();
     }
+
+    /// <summary>One transfer with both customers, their accounts, and the history between them.</summary>
+    public async Task<AdminTransferDetails> GetTransferAsync(Guid id, CancellationToken ct)
+    {
+        var t = await TransfersWithOwners().SingleOrDefaultAsync(x => x.Id == id, ct)
+            ?? throw AppException.NotFound("Transfer not found.");
+        var from = t.FromAccount!;
+        var to = t.ToAccount!;
+
+        var since = t.CreatedAt.AddHours(-24);
+        var sentLast24h = await db.Transactions.AsNoTracking()
+            .Where(x => x.Kind == TransactionKind.Transfer && x.FromAccount!.OwnerId == from.OwnerId
+                && x.CreatedAt >= since && x.CreatedAt <= t.CreatedAt
+                && (x.Status == TransactionStatus.Completed || x.Status == TransactionStatus.OnHold))
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Total = g.Sum(x => x.Amount) })
+            .SingleOrDefaultAsync(ct);
+
+        var between = await TransfersWithOwners()
+            .Where(x => x.Id != t.Id
+                && ((x.FromAccountId == from.Id && x.ToAccountId == to.Id) || (x.FromAccountId == to.Id && x.ToAccountId == from.Id)))
+            .OrderByDescending(x => x.CreatedAt).Take(10).ToListAsync(ct);
+
+        var reviewer = t.ReviewedById is null ? null
+            : await db.Users.AsNoTracking().Where(u => u.Id == t.ReviewedById).Select(u => u.Email).SingleOrDefaultAsync(ct);
+
+        return new AdminTransferDetails(
+            ToAdminResponse(t), Party(from), Party(to), reviewer,
+            sentLast24h?.Count ?? 0, sentLast24h?.Total ?? 0m,
+            between.Select(ToAdminResponse).ToList());
+    }
+
+    private IQueryable<Transaction> TransfersWithOwners() => db.Transactions.AsNoTracking()
+        .Include(t => t.FromAccount).ThenInclude(a => a!.Owner)
+        .Include(t => t.ToAccount).ThenInclude(a => a!.Owner)
+        .Where(t => t.Kind == TransactionKind.Transfer);
+
+    private static AdminTransferResponse ToAdminResponse(Transaction t) => new(
+        t.Id, t.Status, t.Amount, t.Currency,
+        t.FromAccount!.AccountNumber, t.ToAccount!.AccountNumber,
+        t.FromAccount.Owner!.FullName, t.ToAccount.Owner!.FullName,
+        t.Description, t.FlagReasons, t.StatusReason, t.CheckedBy, t.CreatedAt, t.ReviewedAt);
+
+    private static ReviewParty Party(Account a) => new(
+        a.Id, a.AccountNumber, a.Type, a.Status, a.Balance, a.CreatedAt, a.Owner!.FullName, a.Owner.Email, a.Owner.CreatedAt);
 
     public async Task<TransactionResponse> ApproveAsync(Guid adminId, Guid transactionId, CancellationToken ct)
     {

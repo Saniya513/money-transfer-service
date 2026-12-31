@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -68,6 +69,7 @@ public class FraudServiceTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal(TransactionStatus.OnHold, t.Status);
         Assert.Equal("JUST_UNDER_LIMIT", Assert.Single(t.FlagReasons).Code);
+        Assert.Equal(HttpFraudChecker.SourceName, await CheckedByAsync(t.Id));
 
         var request = Assert.Single(fake.Requests);
         Assert.Equal("http://fraud.test/api/v1/fraud-checks", request.RequestUri!.ToString());
@@ -104,7 +106,11 @@ public class FraudServiceTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var t = await (await alice.TransferAsync(from, to, 25m)).ReadTransactionAsync();
         Assert.Equal(TransactionStatus.Completed, t.Status);
         Assert.Single(fake.Requests);
+        Assert.Equal(HttpFraudChecker.FallbackSourceName, await CheckedByAsync(t.Id));
     }
+
+    private Task<string?> CheckedByAsync(Guid transferId) =>
+        factory.WithDbAsync(db => db.Transactions.Where(x => x.Id == transferId).Select(x => x.CheckedBy).SingleAsync());
 
     [Fact]
     public async Task Slow_service_times_out_and_falls_back_to_built_in_rules()

@@ -14,8 +14,13 @@ public class AdminController(AdminService admin) : ControllerBase
 {
     /// <summary>Transfers, newest first. Use status=OnHold for the review queue.</summary>
     [HttpGet("transfers")]
-    public async Task<ActionResult<IReadOnlyList<TransactionResponse>>> Transfers(TransactionStatus? status, CancellationToken ct) =>
+    public async Task<ActionResult<IReadOnlyList<AdminTransferResponse>>> Transfers(TransactionStatus? status, CancellationToken ct) =>
         Ok(await admin.ListTransfersAsync(status, ct));
+
+    /// <summary>One transfer with both customers, account ages and balances, and earlier transfers between them.</summary>
+    [HttpGet("transfers/{id:guid}")]
+    public async Task<ActionResult<AdminTransferDetails>> Transfer(Guid id, CancellationToken ct) =>
+        Ok(await admin.GetTransferAsync(id, ct));
 
     [HttpPost("transfers/{id:guid}/approve")]
     public async Task<ActionResult<TransactionResponse>> Approve(Guid id, CancellationToken ct) =>

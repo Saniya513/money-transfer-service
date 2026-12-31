@@ -27,6 +27,20 @@ export interface AdminAccount {
   id: string; accountNumber: string; type: AccountType; balance: number; status: AccountStatus
   ownerEmail: string; ownerName: string; createdAt: string
 }
+export interface AdminTransfer {
+  id: string; status: TransactionStatus; amount: number; currency: string
+  fromAccountNumber: string; toAccountNumber: string; senderName: string; receiverName: string
+  description: string | null; flagReasons: FlagReason[]; statusReason: string | null; checkedBy: string | null
+  createdAt: string; reviewedAt: string | null
+}
+export interface ReviewParty {
+  accountId: string; accountNumber: string; type: AccountType; status: AccountStatus; balance: number
+  accountOpenedAt: string; ownerName: string; ownerEmail: string; customerSince: string
+}
+export interface AdminTransferDetails {
+  transfer: AdminTransfer; sender: ReviewParty; receiver: ReviewParty; reviewedByEmail: string | null
+  senderTransfersLast24h: number; senderSentLast24h: number; earlierBetweenThem: AdminTransfer[]
+}
 export interface AuditEntry {
   id: number; actorId: string | null; actorEmail: string | null; action: string; entityType: string
   entityId: string | null; details: string | null; ipAddress: string | null; createdAt: string
@@ -98,7 +112,8 @@ export const api = {
     request<Transaction>('POST', '/api/transfers', { fromAccountId, toAccountNumber, amount, description }, { 'Idempotency-Key': key }),
 
   adminTransfers: (status?: TransactionStatus) =>
-    request<Transaction[]>('GET', `/api/admin/transfers${status ? `?status=${status}` : ''}`),
+    request<AdminTransfer[]>('GET', `/api/admin/transfers${status ? `?status=${status}` : ''}`),
+  adminTransfer: (id: string) => request<AdminTransferDetails>('GET', `/api/admin/transfers/${id}`),
   approve: (id: string) => request<Transaction>('POST', `/api/admin/transfers/${id}/approve`),
   reject: (id: string, reason: string) => request<Transaction>('POST', `/api/admin/transfers/${id}/reject`, { reason }),
   adminAccounts: (search: string) => request<AdminAccount[]>('GET', `/api/admin/accounts?search=${encodeURIComponent(search)}`),
@@ -117,3 +132,26 @@ export const money = (n: number) => cad.format(n)
 export const when = (iso: string) =>
   new Date(iso).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })
 export const statusLabel = (s: TransactionStatus) => (s === 'OnHold' ? 'On hold' : s)
+
+/** Rule codes in words, for the review team. */
+export const ruleName = (code: string) => ({
+  LARGE_AMOUNT: 'Large amount',
+  RAPID_FIRE: 'Many transfers in a short time',
+  BIG_FIRST_PAYMENT: 'Big first payment to this receiver',
+  DAILY_LIMIT: 'Over the daily limit',
+  JUST_UNDER_LIMIT: 'Several amounts just under a review line',
+  NEW_ACCOUNT_BIG_SEND: 'Big transfer from a new account',
+} as Record<string, string>)[code] ?? code.replaceAll('_', ' ').toLowerCase()
+
+/** Which system made the fraud decision. */
+export const checkedByLabel = (source: string | null) => ({
+  'fraud-alert-service': 'Fraud Alert Service (Java)',
+  'local-rules': 'Built-in rules',
+  'local-rules-fallback': "Built-in rules (the Fraud Alert Service didn't answer)",
+} as Record<string, string>)[source ?? ''] ?? 'Not recorded (made before this was tracked)'
+
+/** "today", "1 day", "12 days" */
+export const ageInDays = (iso: string, at: string = new Date().toISOString()) => {
+  const days = Math.floor((new Date(at).getTime() - new Date(iso).getTime()) / 86_400_000)
+  return days <= 0 ? 'less than a day' : `${days} day${days === 1 ? '' : 's'}`
+}

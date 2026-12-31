@@ -18,7 +18,7 @@ Stack: C# / .NET 10, ASP.NET Core, EF Core, PostgreSQL, React 19, TypeScript, Vi
 
 **Customers:** register and log in, open chequing or savings accounts (CAD), close an empty account, make a pretend deposit, send money by account number, see balances and history. The review step warns if you sent the same amount to the same account in the last 10 minutes.
 
-**Admins:** approve or reject held transfers (rejecting refunds the sender), freeze and unfreeze accounts, search the audit log. Admins can't send a customer's money anywhere themselves.
+**Admins:** open each held transfer to see both customers, account ages, earlier transfers between them and which system held it, then approve (with a confirmation) or reject (rejecting refunds the sender), freeze and unfreeze accounts, search the audit log. Admins can't send a customer's money anywhere themselves.
 
 ## How a transfer works
 
@@ -87,7 +87,7 @@ There's a [`render.yaml`](render.yaml) for a free Render deploy (New → Bluepri
 dotnet test     # needs PostgreSQL on localhost, or set MTS_TEST_DB
 ```
 
-84 xUnit tests. The integration tests run the API with `WebApplicationFactory` against a real Postgres database, because row locks don't mean anything on an in-memory fake. The concurrency tests include 50 parallel $20 transfers from a $500 account (exactly 25 succeed), 100 transfers in both directions at once (no deadlock), and the same idempotency key sent 10 times at once (one transfer). When I removed `FOR UPDATE`, four of the five concurrency tests failed.
+85 xUnit tests. The integration tests run the API with `WebApplicationFactory` against a real Postgres database, because row locks don't mean anything on an in-memory fake. The concurrency tests include 50 parallel $20 transfers from a $500 account (exactly 25 succeed), 100 transfers in both directions at once (no deadlock), and the same idempotency key sent 10 times at once (one transfer). When I removed `FOR UPDATE`, four of the five concurrency tests failed.
 
 CI runs the tests, the React build and the Docker build on every push.
 
