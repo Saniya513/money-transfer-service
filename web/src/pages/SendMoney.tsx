@@ -10,11 +10,7 @@ type Step =
   | { kind: 'network-error'; key: string }          // we don't know if it went through: retry with the SAME key
   | { kind: 'done'; result: Transaction }
 
-/**
- * The send-money flow. The important part for safety: a new Idempotency-Key is made when the user
- * reaches the review step, and every retry of that payment reuses it. So a double click or a retry
- * after a dropped connection can never send the money twice.
- */
+// New idempotency key when the user reaches review; retries of the same payment reuse it.
 export default function SendMoney() {
   const [accounts, setAccounts] = useState<Account[]>([])
   const [fromId, setFromId] = useState('')

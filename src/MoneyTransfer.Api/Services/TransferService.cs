@@ -9,10 +9,6 @@ using MoneyTransfer.Api.Infrastructure;
 
 namespace MoneyTransfer.Api.Services;
 
-/// <summary>
-/// Sends money between accounts. This is the heart of the project: see "How one transfer runs"
-/// in the README for the same steps as a diagram.
-/// </summary>
 public class TransferService(
     AppDbContext db,
     IFraudChecker fraud,
@@ -22,7 +18,7 @@ public class TransferService(
 {
     public async Task<MoneyResult> TransferAsync(Guid userId, TransferRequest request, string? idempotencyKey, CancellationToken ct)
     {
-        // Steps 1-3: check the key, the amount and the request details. Nothing is locked yet.
+        // Validate before taking any locks.
         Idempotency.ValidateKey(idempotencyKey);
         var key = idempotencyKey!;
         Money.Validate(request.Amount, limits.Value.MaxTransferAmount);
@@ -30,7 +26,7 @@ public class TransferService(
         var description = AccountService.Clean(request.Description);
         var hash = Idempotency.Hash("transfer", request.FromAccountId, toNumber, request.Amount, description);
 
-        // Step 4: has this key been seen before? Then answer the same way again, and move no money.
+        // Same key as an earlier request: return that result, don't move money again.
         var existing = await Idempotency.FindExistingAsync(db, userId, key, hash, ct);
         if (existing is not null) return new MoneyResult(existing.ToResponse(), Replayed: true);
 
@@ -45,7 +41,7 @@ public class TransferService(
         if (fromId == toId)
             throw AppException.BadRequest("You can't send money to the same account.");
 
-        // Step 5: start a database transaction and lock both accounts (lowest id first).
+        // Lock both accounts, lowest id first (see RowLocks).
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         var locked = await RowLocks.LockAccountsAsync(db, [fromId, toId], ct);
         var from = locked[fromId];
@@ -66,7 +62,7 @@ public class TransferService(
             CreatedAt = now,
         };
 
-        // Step 6: business checks. These read the balance *after* taking the lock, so it is up to date.
+        // Balance is read after the lock, so it's current.
         var problem =
             from.Status != AccountStatus.Active ? "Your account is frozen. Contact support." :
             to.Status != AccountStatus.Active ? "The receiving account can't accept money right now." :
@@ -74,7 +70,6 @@ public class TransferService(
             from.Balance < request.Amount ? "Not enough money in the account." :
             null;
 
-        // Step 7: fraud rules (only when the transfer could otherwise go ahead).
         FraudVerdict? verdict = null;
         if (problem is null)
         {
@@ -85,7 +80,6 @@ public class TransferService(
                 problem = string.Join(" ", verdict.Reasons.Select(r => r.Message));
         }
 
-        // Step 8: move the money, or record the rejection, and write the audit row.
         if (problem is not null)
         {
             transaction.Status = TransactionStatus.Rejected;
@@ -118,7 +112,6 @@ public class TransferService(
 
         db.Transactions.Add(transaction);
 
-        // Step 9: commit, so everything above is saved together, or nothing is.
         try
         {
             await db.SaveChangesAsync(ct);
@@ -126,7 +119,7 @@ public class TransferService(
         }
         catch (DbUpdateException ex) when (Idempotency.IsDuplicateKey(ex))
         {
-            // Two retries raced each other and the other one committed first. Undo ours, return theirs.
+            // A retry with the same key committed first. Roll back and return that one.
             await tx.RollbackAsync(ct);
             db.ChangeTracker.Clear();
             var winner = await Idempotency.FindExistingAsync(db, userId, key, hash, ct);

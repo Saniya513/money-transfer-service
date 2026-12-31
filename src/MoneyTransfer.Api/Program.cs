@@ -17,7 +17,6 @@ using MoneyTransfer.Api.Services;
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
-// ---------- Settings ----------
 builder.Services.Configure<LimitsOptions>(config.GetSection(LimitsOptions.Section));
 builder.Services.Configure<FraudOptions>(config.GetSection(FraudOptions.Section));
 builder.Services.Configure<FraudServiceOptions>(config.GetSection(FraudServiceOptions.Section));
@@ -38,13 +37,11 @@ builder.Services.Configure<JwtOptions>(o =>
     o.Issuer = jwt.Issuer; o.Audience = jwt.Audience; o.SigningKey = jwt.SigningKey; o.LifetimeMinutes = jwt.LifetimeMinutes;
 });
 
-// ---------- Database ----------
 // Hosts such as Render give a DATABASE_URL like postgres://user:pass@host:5432/db; Npgsql needs key=value form.
 var connectionString = DatabaseUrl.ToConnectionString(config["DATABASE_URL"]) ?? config.GetConnectionString("Default")
     ?? throw new InvalidOperationException("Set ConnectionStrings__Default (or DATABASE_URL) to a PostgreSQL connection string.");
 builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString).UseSnakeCaseNamingConvention());
 
-// ---------- App services ----------
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
@@ -68,7 +65,6 @@ else
     builder.Services.AddScoped<IFraudChecker>(sp => sp.GetRequiredService<HttpFraudChecker>());
 }
 
-// ---------- Login (JWT) ----------
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
     {
@@ -85,7 +81,6 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 builder.Services.AddAuthorization();
 
-// ---------- Rate limit for login and register ----------
 var authPermits = config.GetValue("RateLimiting:AuthPermitsPerMinute", 10);
 builder.Services.AddRateLimiter(o =>
 {
@@ -95,7 +90,6 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = authPermits, Window = TimeSpan.FromMinutes(1) }));
 });
 
-// ---------- Web API ----------
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddProblemDetails();
@@ -119,7 +113,6 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
-// ---------- Startup: database migrations and demo data ----------
 if (config.GetValue("Database:MigrateOnStartup", true))
 {
     using var scope = app.Services.CreateScope();
@@ -128,7 +121,6 @@ if (config.GetValue("Database:MigrateOnStartup", true))
         await scope.ServiceProvider.GetRequiredService<DemoSeeder>().SeedAsync();
 }
 
-// ---------- Request pipeline ----------
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseSwagger();

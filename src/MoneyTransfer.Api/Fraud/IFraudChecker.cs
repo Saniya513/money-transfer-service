@@ -3,9 +3,7 @@ using MoneyTransfer.Api.Domain;
 namespace MoneyTransfer.Api.Fraud;
 
 /// <summary>
-/// The only way the transfer code asks "is this transfer suspicious?". Today the answer comes from
-/// the built-in C# rules. Later the Java Fraud Alert Service can answer through the same interface,
-/// and the transfer code doesn't change.
+/// Answered by the built-in rules, or by the Java fraud service when FraudService:BaseUrl is set.
 /// </summary>
 public interface IFraudChecker
 {

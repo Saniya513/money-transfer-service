@@ -8,7 +8,7 @@ using MoneyTransfer.Api.Infrastructure;
 namespace MoneyTransfer.Api.Fraud;
 
 /// <summary>
-/// Asks the Java Fraud Alert Service (project 2) for a verdict over HTTP. If it is slow, down, or
+/// Asks the Java Fraud Alert Service for a verdict over HTTP. If it is slow, down, or
 /// answers with anything unexpected, the built-in C# rules answer instead, so customers can
 /// always send money. Used only when FraudService:BaseUrl is set.
 /// </summary>
