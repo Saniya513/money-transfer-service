@@ -178,3 +178,8 @@ a.review-row .open { color: var(--brand); font-weight: 600; white-space: nowrap;
 .section-title ~ .section-title { margin-top: 28px; }
 .account-request { display: grid; gap: 10px; }
 .account-request .request-title { margin: 8px 0 2px; }
+
+.pw-rules { list-style: none; margin: -4px 0 0; padding: 0; display: grid; gap: 2px; font-size: 13px; color: var(--muted); }
+.pw-rules li.ok { color: var(--green); }
+.pw-rules span { display: inline-block; width: 1.2em; }
+.field-error { margin: -6px 0 0; font-size: 13px; color: var(--red); }

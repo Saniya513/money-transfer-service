@@ -3,17 +3,29 @@ import { useAuth } from '../auth'
 import { Logo } from '../App'
 import ErrorNote from '../components/ErrorNote'
 
+// The same rules the server checks when you register (AuthService.PasswordProblems).
+const passwordRules = [
+  { label: 'At least 8 characters', test: (p: string) => p.length >= 8 },
+  { label: 'A capital letter', test: (p: string) => /\p{Lu}/u.test(p) },
+  { label: 'A lowercase letter', test: (p: string) => /\p{Ll}/u.test(p) },
+  { label: 'At least 2 numbers', test: (p: string) => (p.match(/\d/g) ?? []).length >= 2 },
+  { label: 'A special character, like ! or #', test: (p: string) => /[^\p{L}\p{N}\s]/u.test(p) },
+]
+const passwordOk = (p: string) => passwordRules.every(r => r.test(p))
+
 export default function Login() {
   const { login, register } = useAuth()
   const [mode, setMode] = useState<'signin' | 'register'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
   const [fullName, setFullName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (mode === 'register' && (!passwordOk(password) || password !== confirm)) return
     setBusy(true); setError(null)
     try {
       if (mode === 'signin') await login(email, password)
@@ -32,8 +44,8 @@ export default function Login() {
       <section className="auth-card card">
         <div className="brand big"><Logo /> Money Transfer</div>
         <div className="tabs" role="tablist">
-          <button role="tab" aria-selected={mode === 'signin'} onClick={() => setMode('signin')}>Sign in</button>
-          <button role="tab" aria-selected={mode === 'register'} onClick={() => setMode('register')}>Register</button>
+          <button role="tab" aria-selected={mode === 'signin'} onClick={() => { setMode('signin'); setError(null) }}>Sign in</button>
+          <button role="tab" aria-selected={mode === 'register'} onClick={() => { setMode('register'); setError(null); setConfirm('') }}>Register</button>
         </div>
         <form onSubmit={submit} className="stack">
           {mode === 'register' && (
@@ -44,9 +56,22 @@ export default function Login() {
             <input id="password" type="password" autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
               value={password} onChange={e => setPassword(e.target.value)} required minLength={mode === 'register' ? 8 : 1} />
           </label>
-          {mode === 'register' && <p className="hint">At least 8 characters, with a letter and a number.</p>}
+          {mode === 'register' && (
+            <>
+              <ul className="pw-rules" aria-label="Password rules">
+                {passwordRules.map(r => {
+                  const ok = r.test(password)
+                  return <li key={r.label} className={ok ? 'ok' : ''}><span aria-hidden="true">{ok ? '✓' : '○'}</span> {r.label}</li>
+                })}
+              </ul>
+              <label>Confirm password
+                <input id="confirmPassword" type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} required />
+              </label>
+              {confirm && confirm !== password && <p className="field-error">The passwords don't match.</p>}
+            </>
+          )}
           <ErrorNote error={error} />
-          <button className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create account'}</button>
+          <button className="primary" disabled={busy || (mode === 'register' && (!passwordOk(password) || password !== confirm))}>{busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create account'}</button>
         </form>
       </section>
       <aside className="demo card">

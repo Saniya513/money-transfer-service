@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, when, type AuditEntry, type Paged } from '../api'
 import ErrorNote from '../components/ErrorNote'
-import { actionLabel, cleanIp, describe, isBadAction } from '../auditText'
+import { actionLabel, actionName, cleanIp, describe, isBadAction } from '../auditText'
 
 const ACTIONS = ['UserRegistered', 'LoginSucceeded', 'LoginFailed', 'AccountOpened', 'AccountClosed', 'AccountCloseRequested', 'AccountCloseRejected', 'AccountApproved', 'AccountDeclined', 'AccountFrozen', 'AccountUnfrozen', 'Deposit',
   'TransferCompleted', 'TransferHeld', 'TransferRejected', 'TransferApproved', 'TransferReversed']
@@ -42,7 +42,7 @@ export default function AuditLog() {
               <tr key={e.id}>
                 <td className="nowrap">{when(e.createdAt)}</td>
                 <td>{e.actorEmail ?? <span className="muted">unknown</span>}<div className="muted small">{cleanIp(e.ipAddress)}</div></td>
-                <td><span className={`tag ${isBadAction(e.action) ? 'bad' : ''}`} title={e.action}>{actionLabel[e.action] ?? e.action}</span></td>
+                <td><span className={`tag ${isBadAction(e.action) ? 'bad' : ''}`} title={e.action}>{actionName(e)}</span></td>
                 <td className="details">{describe(e)}{e.details && <details className="raw"><summary>Stored data</summary><code>{e.details}</code></details>}</td>
               </tr>
             ))}

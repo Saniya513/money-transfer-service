@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using MoneyTransfer.Api.Services;
 using MoneyTransfer.Api.Contracts;
 using MoneyTransfer.Api.Domain;
 using MoneyTransfer.Tests.Infrastructure;
@@ -37,13 +39,36 @@ public class AuthTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Theory]
-    [InlineData("short1")]
-    [InlineData("nodigitshere")]
-    [InlineData("12345678")]
-    public async Task Weak_passwords_are_refused(string password)
+    [InlineData("Sh0rt!1", "at least 8 characters")]
+    [InlineData("password12!", "a capital letter")]
+    [InlineData("PASSWORD12!", "a lowercase letter")]
+    [InlineData("Password1!", "at least 2 numbers")]
+    [InlineData("Password12", "a special character")]
+    [InlineData("12345678", "a capital letter")]
+    public async Task Weak_passwords_are_refused_with_what_is_missing(string password, string missing)
     {
         var response = await factory.CreateClient().PostAsJsonAsync("/api/auth/register", new RegisterRequest(TestApi.NewEmail(), password, "Someone"));
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(missing, await response.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData("Demo1234!")]
+    [InlineData("Maple#Tree42")]
+    public async Task Strong_passwords_are_accepted(string password)
+    {
+        var response = await factory.CreateClient().PostAsJsonAsync("/api/auth/register", new RegisterRequest(TestApi.NewEmail(), password, "Someone"));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_user_made_before_the_new_rules_can_still_sign_in()
+    {
+        var email = TestApi.NewEmail();
+        using (var scope = factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<AuthService>().CreateUserAsync(email, "oldpass1", "Old User", UserRole.Customer, default);
+        var response = await factory.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest(email, "oldpass1"));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]

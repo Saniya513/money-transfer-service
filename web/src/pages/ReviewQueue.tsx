@@ -82,7 +82,7 @@ function AccountRequest({ a, onDone }: { a: AdminAccount; onDone: () => void }) 
         <div>
           <div className="row"><span className={`tag ${opening ? '' : 'bad'}`}>{opening ? 'Open new account' : 'Close account'}</span></div>
           <div className="request-title"><strong>{a.ownerName}</strong> <span className="muted">{a.ownerEmail}</span></div>
-          <div className="muted small">{a.type} <span className="mono">{a.accountNumber}</span> · opened {when(a.createdAt)}{!opening && ` · balance ${money(a.balance)}`}</div>
+          <div className="muted small">{a.type} <span className="mono">{a.accountNumber}</span> · {opening ? 'requested' : 'opened'} {when(a.createdAt)}{!opening && ` · balance ${money(a.balance)}`}</div>
         </div>
         {!declining && (
           <div className="row">
