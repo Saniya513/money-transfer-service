@@ -16,7 +16,7 @@ Stack: C# / .NET 10, ASP.NET Core, EF Core, PostgreSQL, React 19, TypeScript, Vi
 
 ## Features
 
-**Customers:** register and log in, open chequing or savings accounts (CAD), close an empty account, make a pretend deposit, send money by account number, see balances and history.
+**Customers:** register and log in, open chequing or savings accounts (CAD), close an empty account, make a pretend deposit, send money by account number, see balances and history. The review step warns if you sent the same amount to the same account in the last 10 minutes.
 
 **Admins:** approve or reject held transfers (rejecting refunds the sender), freeze and unfreeze accounts, search the audit log. Admins can't send a customer's money anywhere themselves.
 
@@ -53,6 +53,8 @@ Some details:
 
 The strictest decision wins. Limits are in `appsettings.json`.
 
+Customers only see a plain reason, like "We check larger transfers from newly opened accounts." The exact amounts and rule details are shown to the review team only, so the checks can't be worked around ([`CustomerReasons.cs`](src/MoneyTransfer.Api/Fraud/CustomerReasons.cs)). The daily limit is the exception, since it's an account limit customers should know.
+
 If `FraudService:BaseUrl` is set, transfers are checked by my [Fraud Alert Service](https://github.com/Saniya513/fraud-alert-service) (Java / Spring Boot) instead, through [`HttpFraudChecker.cs`](src/MoneyTransfer.Api/Fraud/HttpFraudChecker.cs). It has a 2 second timeout, and if the call fails the C# rules decide, so transfers keep working when that service is down. When an admin approves or rejects a hold, the outcome is posted back to it.
 
 ## Running it
@@ -85,7 +87,7 @@ There's a [`render.yaml`](render.yaml) for a free Render deploy (New → Bluepri
 dotnet test     # needs PostgreSQL on localhost, or set MTS_TEST_DB
 ```
 
-80 xUnit tests. The integration tests run the API with `WebApplicationFactory` against a real Postgres database, because row locks don't mean anything on an in-memory fake. The concurrency tests include 50 parallel $20 transfers from a $500 account (exactly 25 succeed), 100 transfers in both directions at once (no deadlock), and the same idempotency key sent 10 times at once (one transfer). When I removed `FOR UPDATE`, four of the five concurrency tests failed.
+84 xUnit tests. The integration tests run the API with `WebApplicationFactory` against a real Postgres database, because row locks don't mean anything on an in-memory fake. The concurrency tests include 50 parallel $20 transfers from a $500 account (exactly 25 succeed), 100 transfers in both directions at once (no deadlock), and the same idempotency key sent 10 times at once (one transfer). When I removed `FOR UPDATE`, four of the five concurrency tests failed.
 
 CI runs the tests, the React build and the Docker build on every push.
 

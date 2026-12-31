@@ -32,6 +32,24 @@ public class FraudReviewTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Customer_sees_a_plain_reason_without_the_limit_and_the_review_team_sees_the_full_one()
+    {
+        var (alice, _, _, _, held) = await HoldABigFirstPaymentAsync();
+
+        var customerReason = Assert.Single(held.FlagReasons);
+        Assert.Equal("We check large first payments to someone new.", customerReason.Message);
+        Assert.DoesNotContain("$", customerReason.Message);
+        var lookedUp = (await alice.GetFromJsonAsync<TransactionResponse>($"/api/transfers/{held.Id}", TestApi.Json))!;
+        Assert.Equal(customerReason.Message, Assert.Single(lookedUp.FlagReasons).Message);
+
+        var admin = await factory.CreateAdminAsync();
+        var queue = await admin.GetFromJsonAsync<List<TransactionResponse>>("/api/admin/transfers?status=OnHold", TestApi.Json);
+        var full = Assert.Single(queue!.Single(t => t.Id == held.Id).FlagReasons);
+        Assert.Equal("BIG_FIRST_PAYMENT", full.Code);
+        Assert.Contains("$3,000.00", full.Message);
+    }
+
+    [Fact]
     public async Task Admin_approves_and_money_arrives()
     {
         var (_, _, bob, to, held) = await HoldABigFirstPaymentAsync();

@@ -80,7 +80,7 @@ export default function AccountHistory() {
               <tr key={h.id}>
                 <td className="nowrap">{when(h.createdAt)}</td>
                 <td>{h.description}</td>
-                <td>{h.status !== 'Completed' && <Badge status={h.status} />}</td>
+                <td><Badge status={h.status} /></td>
                 <td className={`num ${h.amount < 0 ? 'out' : 'in'}`}>{h.amount > 0 ? '+' : ''}{money(h.amount)}</td>
                 <td className="num">{money(h.balanceAfter)}</td>
               </tr>

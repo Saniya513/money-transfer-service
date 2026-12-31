@@ -86,6 +86,9 @@ export const api = {
   /** The key makes a double click or a retry open one account, not two. */
   openAccount: (type: AccountType, key: string) => request<Account>('POST', '/api/accounts', { type }, { 'Idempotency-Key': key }),
   closeAccount: (id: string) => request<Account>('POST', `/api/accounts/${id}/close`),
+  /** The same payment sent in the last 10 minutes, or null. Used to ask before sending it again. */
+  recentRepeat: (toAccountNumber: string, amount: number) =>
+    request<Transaction | null>('GET', `/api/transfers/recent-repeat?toAccountNumber=${encodeURIComponent(toAccountNumber)}&amount=${amount}`),
   history: (id: string, page = 1) => request<Paged<HistoryItem>>('GET', `/api/accounts/${id}/history?page=${page}&pageSize=20`),
   deposit: (id: string, amount: number, description: string, key: string) =>
     request<Transaction>('POST', `/api/accounts/${id}/deposits`, { amount, description }, { 'Idempotency-Key': key }),

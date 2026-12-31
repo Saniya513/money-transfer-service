@@ -27,7 +27,7 @@ export default function App() {
             </>
           ) : (
             <>
-              <NavLink to="/accounts" end>My accounts</NavLink>
+              <NavLink to="/accounts">My accounts</NavLink>
               <NavLink to="/send">Send money</NavLink>
             </>
           )}

@@ -78,7 +78,7 @@ public class TransferService(
                 transaction.Id, from.Id, to.Id, userId, request.Amount, from.Currency, now, from.CreatedAt), ct);
             transaction.FlagReasons = verdict.Reasons.ToList();
             if (verdict.Decision == FraudDecision.Reject)
-                problem = string.Join(" ", verdict.Reasons.Select(r => r.Message));
+                problem = string.Join(" ", CustomerReasons.For(verdict.Reasons).Select(r => r.Message));
         }
 
         if (problem is not null)
@@ -86,7 +86,7 @@ public class TransferService(
             transaction.Status = TransactionStatus.Rejected;
             transaction.StatusReason = problem;
             audit.Add(AuditActions.TransferRejected, nameof(Transaction), transaction.Id,
-                new { from = from.AccountNumber, to = to.AccountNumber, request.Amount, reason = problem });
+                new { from = from.AccountNumber, to = to.AccountNumber, request.Amount, reason = problem, flags = transaction.FlagReasons });
         }
         else
         {
@@ -128,6 +128,31 @@ public class TransferService(
         }
 
         return new MoneyResult(transaction.ToResponse(from, to), Replayed: false);
+    }
+
+    /// <summary>How far back the "you just sent this" check looks.</summary>
+    public static readonly TimeSpan RepeatWindow = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// The latest transfer this user sent to the same account for the same amount in the last
+    /// 10 minutes, or null. The web app uses it to ask "send again?". It never blocks a payment:
+    /// paying the same person twice can be on purpose.
+    /// </summary>
+    public async Task<TransactionResponse?> FindRecentRepeatAsync(Guid userId, string toAccountNumber, decimal amount, CancellationToken ct)
+    {
+        var since = clock.GetUtcNow() - RepeatWindow;
+        var number = toAccountNumber.Trim();
+        var t = await db.Transactions.AsNoTracking()
+            .Include(x => x.FromAccount).Include(x => x.ToAccount)
+            .Where(x => x.Kind == TransactionKind.Transfer
+                && x.CreatedById == userId
+                && x.ToAccount!.AccountNumber == number
+                && x.Amount == amount
+                && x.CreatedAt >= since
+                && (x.Status == TransactionStatus.Completed || x.Status == TransactionStatus.OnHold))
+            .OrderByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        return t?.ToResponse();
     }
 
     /// <summary>A transfer can be seen by the person who sent it or the owner of the receiving account.</summary>
