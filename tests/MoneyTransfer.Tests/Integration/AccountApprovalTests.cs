@@ -77,6 +77,7 @@ public class AccountApprovalTests(ApprovalApiFactory factory) : IClassFixture<Ap
         var after = await alice.GetAccountAsync(target.Id);
         Assert.Equal(AccountStatus.Declined, after.Status);
         Assert.NotNull(after.ClosedAt);
+        Assert.Equal("Could not verify identity", after.ReviewNote); // the customer sees the admin's remark
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/admin/accounts/{target.Id}/approve", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/admin/accounts/{target.Id}/freeze", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await alice.DepositAsync(target.Id, 5m)).StatusCode);
@@ -148,7 +149,9 @@ public class AccountApprovalTests(ApprovalApiFactory factory) : IClassFixture<Ap
         var reject = await admin.PostAsJsonAsync($"/api/admin/accounts/{account.Id}/decline", new RejectRequest("Customer called to keep it"));
         Assert.Equal(HttpStatusCode.OK, reject.StatusCode);
 
-        Assert.Equal(AccountStatus.Active, (await alice.GetAccountAsync(account.Id)).Status);
+        var reopened = await alice.GetAccountAsync(account.Id);
+        Assert.Equal(AccountStatus.Active, reopened.Status);
+        Assert.Equal("Customer called to keep it", reopened.ReviewNote);
         Assert.Equal(HttpStatusCode.Created, (await alice.DepositAsync(account.Id, 5m)).StatusCode);
         var audit = await admin.GetFromJsonAsync<PagedResponse<AuditLogResponse>>("/api/admin/audit-logs?action=AccountCloseRejected", TestApi.Json);
         Assert.Contains(audit!.Items, e => e.EntityId == account.Id.ToString() && e.Details!.Contains("keep it"));
@@ -160,5 +163,20 @@ public class AccountApprovalTests(ApprovalApiFactory factory) : IClassFixture<Ap
         var (alice, _, account) = await ActiveAccountAsync(deposit: 10);
         Assert.Equal(HttpStatusCode.Conflict, (await alice.CloseAccountAsync(account.Id)).StatusCode);
         Assert.Equal(AccountStatus.Active, (await alice.GetAccountAsync(account.Id)).Status);
+    }
+
+    [Fact]
+    public async Task Admin_account_list_is_newest_first()
+    {
+        var zed = await factory.RegisterCustomerAsync();
+        var amy = await factory.RegisterCustomerAsync();
+        var first = await OpenPendingAsync(zed);
+        var second = await OpenPendingAsync(amy);
+        var third = await OpenPendingAsync(zed);
+        var admin = await factory.CreateAdminAsync();
+
+        var list = (await admin.GetFromJsonAsync<List<AdminAccountResponse>>("/api/admin/accounts", TestApi.Json))!;
+        var order = list.Select(a => a.Id).Where(id => id == first.Id || id == second.Id || id == third.Id).ToList();
+        Assert.Equal([third.Id, second.Id, first.Id], order);
     }
 }

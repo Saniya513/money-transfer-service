@@ -65,6 +65,11 @@ namespace MoneyTransfer.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("owner_id");
 
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("review_note");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)

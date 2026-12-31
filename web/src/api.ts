@@ -10,7 +10,7 @@ export interface User { id: string; email: string; fullName: string; role: Role 
 export interface AuthResponse { token: string; expiresAt: string; user: User }
 export interface Account {
   id: string; accountNumber: string; type: AccountType; currency: string
-  balance: number; status: AccountStatus; createdAt: string; closedAt: string | null
+  balance: number; status: AccountStatus; createdAt: string; closedAt: string | null; reviewNote: string | null
 }
 export interface FlagReason { code: string; message: string }
 export interface Transaction {

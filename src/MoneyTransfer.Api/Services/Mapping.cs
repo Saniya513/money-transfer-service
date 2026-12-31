@@ -6,7 +6,7 @@ namespace MoneyTransfer.Api.Services;
 public static class Mapping
 {
     public static AccountResponse ToResponse(this Account a) =>
-        new(a.Id, a.AccountNumber, a.Type, a.Currency, a.Balance, a.Status, a.CreatedAt, a.ClosedAt);
+        new(a.Id, a.AccountNumber, a.Type, a.Currency, a.Balance, a.Status, a.CreatedAt, a.ClosedAt, a.ReviewNote);
 
     public static UserResponse ToResponse(this User u) => new(u.Id, u.Email, u.FullName, u.Role);
 

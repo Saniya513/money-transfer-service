@@ -89,7 +89,7 @@ There's a [`render.yaml`](render.yaml) for a free Render deploy (New → Bluepri
 dotnet test     # needs PostgreSQL on localhost, or set MTS_TEST_DB
 ```
 
-98 xUnit tests. The integration tests run the API with `WebApplicationFactory` against a real Postgres database, because row locks don't mean anything on an in-memory fake. The concurrency tests include 50 parallel $20 transfers from a $500 account (exactly 25 succeed), 100 transfers in both directions at once (no deadlock), and the same idempotency key sent 10 times at once (one transfer). When I removed `FOR UPDATE`, four of the five concurrency tests failed.
+99 xUnit tests. The integration tests run the API with `WebApplicationFactory` against a real Postgres database, because row locks don't mean anything on an in-memory fake. The concurrency tests include 50 parallel $20 transfers from a $500 account (exactly 25 succeed), 100 transfers in both directions at once (no deadlock), and the same idempotency key sent 10 times at once (one transfer). When I removed `FOR UPDATE`, four of the five concurrency tests failed.
 
 CI runs the tests, the React build and the Docker build on every push.
 

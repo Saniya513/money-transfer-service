@@ -146,7 +146,7 @@ public class AdminService(AppDbContext db, AuditLogger audit, TransferService tr
             var s = search.Trim().ToLowerInvariant();
             query = query.Where(a => a.AccountNumber.StartsWith(s) || a.Owner!.Email.Contains(s) || a.Owner.FullName.ToLower().Contains(s));
         }
-        return await query.OrderBy(a => a.Owner!.Email).ThenBy(a => a.CreatedAt).Take(200)
+        return await query.OrderByDescending(a => a.CreatedAt).Take(200)
             .Select(a => new AdminAccountResponse(a.Id, a.AccountNumber, a.Type, a.Balance, a.Status, a.Owner!.Email, a.Owner.FullName, a.CreatedAt))
             .ToListAsync(ct);
     }
@@ -163,7 +163,7 @@ public class AdminService(AppDbContext db, AuditLogger audit, TransferService tr
     {
         var reason = request.Reason?.Trim();
         if (string.IsNullOrEmpty(reason) || reason.Length > 300)
-            throw AppException.BadRequest("Give a reason (up to 300 characters).");
+            throw AppException.BadRequest("Give a reason (up to 300 characters). The customer will see it.");
         return await DecideAccountAsync(accountId, approve: false, reason, ct);
     }
 
@@ -176,11 +176,13 @@ public class AdminService(AppDbContext db, AuditLogger audit, TransferService tr
         {
             case (AccountStatus.Pending, true):
                 account.Status = AccountStatus.Active;
+                account.ReviewNote = null;
                 audit.Add(AuditActions.AccountApproved, nameof(Account), account.Id, new { account.AccountNumber });
                 break;
             case (AccountStatus.Pending, false):
                 account.Status = AccountStatus.Declined;
                 account.ClosedAt = clock.GetUtcNow();
+                account.ReviewNote = reason;
                 audit.Add(AuditActions.AccountDeclined, nameof(Account), account.Id, new { account.AccountNumber, reason });
                 break;
             case (AccountStatus.Closing, true):
@@ -189,10 +191,12 @@ public class AdminService(AppDbContext db, AuditLogger audit, TransferService tr
                     throw AppException.Conflict($"This account still holds {Money.Format(account.Balance)}. Reject the request instead.");
                 account.Status = AccountStatus.Closed;
                 account.ClosedAt = clock.GetUtcNow();
+                account.ReviewNote = null;
                 audit.Add(AuditActions.AccountClosed, nameof(Account), account.Id, new { account.AccountNumber });
                 break;
             case (AccountStatus.Closing, false):
                 account.Status = AccountStatus.Active;
+                account.ReviewNote = reason;
                 audit.Add(AuditActions.AccountCloseRejected, nameof(Account), account.Id, new { account.AccountNumber, reason });
                 break;
             default:

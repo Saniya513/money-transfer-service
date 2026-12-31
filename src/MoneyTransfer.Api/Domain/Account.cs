@@ -27,6 +27,12 @@ public class Account
     public DateTimeOffset? ClosedAt { get; set; }
 
     /// <summary>
+    /// The admin's remark on their last decision, shown to the owner: why a new account was declined,
+    /// or why a request to close it was refused.
+    /// </summary>
+    public string? ReviewNote { get; set; }
+
+    /// <summary>
     /// The Idempotency-Key sent when the account was opened. Unique per owner, so a double click
     /// or a retry opens one account, not two.
     /// </summary>

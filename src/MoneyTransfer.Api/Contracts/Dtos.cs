@@ -8,7 +8,7 @@ public record AuthResponse(string Token, DateTimeOffset ExpiresAt, UserResponse 
 public record UserResponse(Guid Id, string Email, string FullName, UserRole Role);
 
 public record OpenAccountRequest(AccountType Type);
-public record AccountResponse(Guid Id, string AccountNumber, AccountType Type, string Currency, decimal Balance, AccountStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt);
+public record AccountResponse(Guid Id, string AccountNumber, AccountType Type, string Currency, decimal Balance, AccountStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, string? ReviewNote);
 public record OpenAccountResult(AccountResponse Account, bool Replayed);
 public record DepositRequest(decimal Amount, string? Description);
 

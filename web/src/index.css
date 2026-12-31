@@ -183,3 +183,8 @@ a.review-row .open { color: var(--brand); font-weight: 600; white-space: nowrap;
 .pw-rules li.ok { color: var(--green); }
 .pw-rules span { display: inline-block; width: 1.2em; }
 .field-error { margin: -6px 0 0; font-size: 13px; color: var(--red); }
+
+.note { margin: 8px 0 0; padding: 10px 14px; border-radius: 8px; font-size: 14px; max-width: 640px;
+  color: var(--ink); background: color-mix(in srgb, var(--amber) 12%, transparent); }
+.note.bad { background: color-mix(in srgb, var(--red) 10%, transparent); }
+.row .full { flex-basis: 100%; margin: 0; }
