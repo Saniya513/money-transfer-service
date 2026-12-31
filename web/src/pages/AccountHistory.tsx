@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, money, when, type Account, type Paged, type HistoryItem } from '../api'
 import Badge from '../components/Badge'
+import ConfirmDialog from '../components/ConfirmDialog'
 import ErrorNote from '../components/ErrorNote'
 
 export default function AccountHistory() {
@@ -12,6 +13,8 @@ export default function AccountHistory() {
   const [error, setError] = useState<string | null>(null)
   const [amount, setAmount] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirmClose, setConfirmClose] = useState(false)
+  const navigate = useNavigate()
 
   const load = useCallback(async () => {
     try {
@@ -30,6 +33,17 @@ export default function AccountHistory() {
     } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
 
+  const close = async () => {
+    setBusy(true); setError(null)
+    try {
+      await api.closeAccount(id)
+      navigate('/accounts')
+    } catch (err) {
+      setError((err as Error).message)
+      setConfirmClose(false)
+    } finally { setBusy(false) }
+  }
+
   if (!account) return <><ErrorNote error={error} /><p className="muted">Loading…</p></>
   const pages = history ? Math.max(1, Math.ceil(history.totalCount / history.pageSize)) : 1
 
@@ -39,14 +53,24 @@ export default function AccountHistory() {
       <div className="page-head">
         <div>
           <h1>{account.type} <span className="mono muted">{account.accountNumber}</span></h1>
-          <p className="balance">{money(account.balance)} {account.status === 'Frozen' && <Badge status="Frozen" />}</p>
+          <p className="balance">{money(account.balance)} {account.status !== 'Active' && <Badge status={account.status} />}</p>
+          {account.closedAt && <p className="muted">Closed on {when(account.closedAt)}. Its history stays here.</p>}
         </div>
-        <form className="row" onSubmit={deposit}>
-          <input id="depositAmount" type="number" min="0.01" max="10000" step="0.01" placeholder="Amount" aria-label="Deposit amount"
-            value={amount} onChange={e => setAmount(e.target.value)} required />
-          <button disabled={busy || account.status === 'Frozen'}>Pretend deposit</button>
-        </form>
+        {account.status === 'Active' && (
+          <div className="row wrap">
+            <form className="row" onSubmit={deposit}>
+              <input id="depositAmount" type="number" min="0.01" max="10000" step="0.01" placeholder="Amount" aria-label="Deposit amount"
+                value={amount} onChange={e => setAmount(e.target.value)} required />
+              <button disabled={busy}>Pretend deposit</button>
+            </form>
+            <button className="danger" disabled={busy || account.balance !== 0} onClick={() => setConfirmClose(true)}
+              title={account.balance !== 0 ? 'Move the money out first: only a $0 account can be closed.' : undefined}>
+              Close account
+            </button>
+          </div>
+        )}
       </div>
+      {account.status === 'Active' && account.balance !== 0 && <p className="hint">To close this account, move its money out first.</p>}
       <ErrorNote error={error} />
       <div className="card flush">
         <table>
@@ -65,6 +89,17 @@ export default function AccountHistory() {
           </tbody>
         </table>
       </div>
+      <ConfirmDialog
+        open={confirmClose}
+        title={`Close account ${account.accountNumber}?`}
+        confirmLabel="Close account"
+        danger
+        busy={busy}
+        onConfirm={close}
+        onCancel={() => setConfirmClose(false)}
+      >
+        <p>It can't receive or send money after this, and it can't be reopened. Its history is kept.</p>
+      </ConfirmDialog>
       {pages > 1 && (
         <div className="row pager">
           <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Newer</button>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, when, type AuditEntry, type Paged } from '../api'
 import ErrorNote from '../components/ErrorNote'
 
-const ACTIONS = ['UserRegistered', 'LoginSucceeded', 'LoginFailed', 'AccountOpened', 'AccountFrozen', 'AccountUnfrozen', 'Deposit',
+const ACTIONS = ['UserRegistered', 'LoginSucceeded', 'LoginFailed', 'AccountOpened', 'AccountClosed', 'AccountFrozen', 'AccountUnfrozen', 'Deposit',
   'TransferCompleted', 'TransferHeld', 'TransferRejected', 'TransferApproved', 'TransferReversed']
 
 export default function AuditLog() {

@@ -65,9 +65,9 @@ export default function SendMoney() {
         <form className="card stack" onSubmit={review}>
           <label>From
             <select id="fromAccount" value={fromId} onChange={e => setFromId(e.target.value)} required>
-              {accounts.map(a => (
+              {accounts.filter(a => a.status !== 'Closed').map(a => (
                 <option key={a.id} value={a.id} disabled={a.status !== 'Active'}>
-                  {a.type} {a.accountNumber} · {money(a.balance)}{a.status !== 'Active' ? ' (frozen)' : ''}
+                  {a.type} {a.accountNumber} · {money(a.balance)}{a.status === 'Frozen' ? ' (frozen)' : ''}
                 </option>
               ))}
             </select>

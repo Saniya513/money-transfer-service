@@ -25,9 +25,9 @@ public class DemoSeeder(AppDbContext db, AuthService auth, AccountService accoun
         var alice = await auth.CreateUserAsync("alice@example.com", password, "Alice Martin", UserRole.Customer, ct);
         var bob = await auth.CreateUserAsync("bob@example.com", password, "Bob Singh", UserRole.Customer, ct);
 
-        var aliceChequing = await accounts.OpenAsync(alice.Id, new OpenAccountRequest(AccountType.Chequing), ct);
-        var aliceSavings = await accounts.OpenAsync(alice.Id, new OpenAccountRequest(AccountType.Savings), ct);
-        var bobChequing = await accounts.OpenAsync(bob.Id, new OpenAccountRequest(AccountType.Chequing), ct);
+        var aliceChequing = (await accounts.OpenAsync(alice.Id, new OpenAccountRequest(AccountType.Chequing), "seed-account-1", ct)).Account;
+        var aliceSavings = (await accounts.OpenAsync(alice.Id, new OpenAccountRequest(AccountType.Savings), "seed-account-2", ct)).Account;
+        var bobChequing = (await accounts.OpenAsync(bob.Id, new OpenAccountRequest(AccountType.Chequing), "seed-account-3", ct)).Account;
 
         await accounts.DepositAsync(alice.Id, aliceChequing.Id, new DepositRequest(8_500m, "Opening deposit"), "seed-1", ct);
         await accounts.DepositAsync(alice.Id, aliceSavings.Id, new DepositRequest(5_000m, "Opening deposit"), "seed-2", ct);

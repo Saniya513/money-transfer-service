@@ -37,7 +37,7 @@ export default function AdminAccounts() {
                 <td>{a.ownerName}<div className="muted small">{a.ownerEmail}</div></td>
                 <td className="num">{money(a.balance)}</td>
                 <td><Badge status={a.status} /></td>
-                <td className="num"><button className={a.status === 'Active' ? 'danger' : ''} onClick={() => toggle(a)}>{a.status === 'Active' ? 'Freeze' : 'Unfreeze'}</button></td>
+                <td className="num">{a.status !== 'Closed' && <button className={a.status === 'Active' ? 'danger' : ''} onClick={() => toggle(a)}>{a.status === 'Active' ? 'Freeze' : 'Unfreeze'}</button>}</td>
               </tr>
             ))}
             {items?.length === 0 && <tr><td colSpan={5} className="muted center">No accounts match.</td></tr>}

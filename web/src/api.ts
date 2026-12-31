@@ -2,7 +2,7 @@
 
 export type Role = 'Customer' | 'Admin'
 export type AccountType = 'Chequing' | 'Savings'
-export type AccountStatus = 'Active' | 'Frozen'
+export type AccountStatus = 'Active' | 'Frozen' | 'Closed'
 export type TransactionKind = 'Deposit' | 'Transfer'
 export type TransactionStatus = 'Completed' | 'Rejected' | 'OnHold' | 'Reversed'
 
@@ -10,7 +10,7 @@ export interface User { id: string; email: string; fullName: string; role: Role 
 export interface AuthResponse { token: string; expiresAt: string; user: User }
 export interface Account {
   id: string; accountNumber: string; type: AccountType; currency: string
-  balance: number; status: AccountStatus; createdAt: string
+  balance: number; status: AccountStatus; createdAt: string; closedAt: string | null
 }
 export interface FlagReason { code: string; message: string }
 export interface Transaction {
@@ -83,7 +83,9 @@ export const api = {
 
   accounts: () => request<Account[]>('GET', '/api/accounts'),
   account: (id: string) => request<Account>('GET', `/api/accounts/${id}`),
-  openAccount: (type: AccountType) => request<Account>('POST', '/api/accounts', { type }),
+  /** The key makes a double click or a retry open one account, not two. */
+  openAccount: (type: AccountType, key: string) => request<Account>('POST', '/api/accounts', { type }, { 'Idempotency-Key': key }),
+  closeAccount: (id: string) => request<Account>('POST', `/api/accounts/${id}/close`),
   history: (id: string, page = 1) => request<Paged<HistoryItem>>('GET', `/api/accounts/${id}/history?page=${page}&pageSize=20`),
   deposit: (id: string, amount: number, description: string, key: string) =>
     request<Transaction>('POST', `/api/accounts/${id}/deposits`, { amount, description }, { 'Idempotency-Key': key }),

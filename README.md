@@ -16,7 +16,7 @@ Stack: C# / .NET 10, ASP.NET Core, EF Core, PostgreSQL, React 19, TypeScript, Vi
 
 ## Features
 
-**Customers:** register and log in, open chequing or savings accounts (CAD), make a pretend deposit, send money by account number, see balances and history.
+**Customers:** register and log in, open chequing or savings accounts (CAD), close an empty account, make a pretend deposit, send money by account number, see balances and history.
 
 **Admins:** approve or reject held transfers (rejecting refunds the sender), freeze and unfreeze accounts, search the audit log. Admins can't send a customer's money anywhere themselves.
 
@@ -37,6 +37,8 @@ Some details:
 - Money is `decimal` in C# and `numeric(18,2)` in Postgres, and there's a `CHECK (balance >= 0)` on accounts.
 - `ledger_entries` is append only. `accounts.balance` is a cached sum, and the tests check they always match.
 - Audit rows are saved in the same transaction as the change.
+- Opening an account uses an `Idempotency-Key` too, so a double click opens one account, not two. The customer's row is locked while opening, so parallel requests can't get past the 5-account limit.
+- Closing needs a $0 balance and no transfers on hold. A closed account keeps its history but can't send, receive or take deposits.
 - Someone else's account returns 404, not 403.
 - If two retries with the same key race, the unique index on `(created_by_id, idempotency_key)` rejects the second insert, which then rolls back and returns the first result.
 
@@ -83,7 +85,7 @@ There's a [`render.yaml`](render.yaml) for a free Render deploy (New → Bluepri
 dotnet test     # needs PostgreSQL on localhost, or set MTS_TEST_DB
 ```
 
-68 xUnit tests. The integration tests run the API with `WebApplicationFactory` against a real Postgres database, because row locks don't mean anything on an in-memory fake. The concurrency tests include 50 parallel $20 transfers from a $500 account (exactly 25 succeed), 100 transfers in both directions at once (no deadlock), and the same idempotency key sent 10 times at once (one transfer). When I removed `FOR UPDATE`, four of the five concurrency tests failed.
+80 xUnit tests. The integration tests run the API with `WebApplicationFactory` against a real Postgres database, because row locks don't mean anything on an in-memory fake. The concurrency tests include 50 parallel $20 transfers from a $500 account (exactly 25 succeed), 100 transfers in both directions at once (no deadlock), and the same idempotency key sent 10 times at once (one transfer). When I removed `FOR UPDATE`, four of the five concurrency tests failed.
 
 CI runs the tests, the React build and the Docker build on every push.
 

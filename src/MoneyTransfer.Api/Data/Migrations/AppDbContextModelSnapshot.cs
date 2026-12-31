@@ -41,6 +41,10 @@ namespace MoneyTransfer.Api.Data.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("balance");
 
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -51,6 +55,11 @@ namespace MoneyTransfer.Api.Data.Migrations
                         .HasColumnType("character(3)")
                         .HasColumnName("currency")
                         .IsFixedLength();
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("idempotency_key");
 
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uuid")
@@ -77,6 +86,11 @@ namespace MoneyTransfer.Api.Data.Migrations
 
                     b.HasIndex("OwnerId")
                         .HasDatabaseName("ix_accounts_owner_id");
+
+                    b.HasIndex("OwnerId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_accounts_owner_idempotency_key")
+                        .HasFilter("idempotency_key IS NOT NULL");
 
                     b.ToTable("accounts", null, t =>
                         {

@@ -113,6 +113,8 @@ public class AdminService(AppDbContext db, AuditLogger audit, TransferService tr
         // Locking means a freeze waits for any transfer already in progress on this account to finish.
         var account = (await RowLocks.LockAccountsAsync(db, [accountId], ct)).GetValueOrDefault(accountId)
             ?? throw AppException.NotFound("Account not found.");
+        if (account.Status == AccountStatus.Closed)
+            throw AppException.Conflict("This account is closed, so it can't be frozen or unfrozen.");
         var target = frozen ? AccountStatus.Frozen : AccountStatus.Active;
         if (account.Status != target)
         {

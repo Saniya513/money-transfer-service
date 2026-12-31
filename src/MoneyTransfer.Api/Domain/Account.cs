@@ -23,4 +23,12 @@ public class Account
     public AccountStatus Status { get; set; } = AccountStatus.Active;
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public DateTimeOffset? ClosedAt { get; set; }
+
+    /// <summary>
+    /// The Idempotency-Key sent when the account was opened. Unique per owner, so a double click
+    /// or a retry opens one account, not two.
+    /// </summary>
+    public string? IdempotencyKey { get; set; }
 }

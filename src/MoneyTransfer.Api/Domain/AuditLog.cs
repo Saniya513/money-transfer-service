@@ -32,6 +32,7 @@ public static class AuditActions
     public const string LoginSucceeded = "LoginSucceeded";
     public const string LoginFailed = "LoginFailed";
     public const string AccountOpened = "AccountOpened";
+    public const string AccountClosed = "AccountClosed";
     public const string AccountFrozen = "AccountFrozen";
     public const string AccountUnfrozen = "AccountUnfrozen";
     public const string Deposit = "Deposit";

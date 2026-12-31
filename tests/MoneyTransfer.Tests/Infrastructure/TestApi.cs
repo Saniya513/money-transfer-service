@@ -43,7 +43,7 @@ public static class TestApi
 
     public static async Task<AccountResponse> OpenAccountAsync(this HttpClient client, decimal deposit = 0, AccountType type = AccountType.Chequing)
     {
-        var response = await client.PostAsJsonAsync("/api/accounts", new OpenAccountRequest(type), Json);
+        var response = await client.OpenAccountRequestAsync(type);
         response.EnsureSuccessStatusCode();
         var account = (await response.Content.ReadFromJsonAsync<AccountResponse>(Json))!;
         if (deposit > 0)
@@ -55,6 +55,12 @@ public static class TestApi
         }
         return account;
     }
+
+    public static Task<HttpResponseMessage> OpenAccountRequestAsync(this HttpClient client, AccountType type = AccountType.Chequing, string? key = null) =>
+        client.SendJsonAsync(HttpMethod.Post, "/api/accounts", new OpenAccountRequest(type), key ?? Guid.NewGuid().ToString());
+
+    public static Task<HttpResponseMessage> CloseAccountAsync(this HttpClient client, Guid id) =>
+        client.PostAsync($"/api/accounts/{id}/close", null);
 
     public static async Task<AccountResponse> GetAccountAsync(this HttpClient client, Guid id) =>
         (await client.GetFromJsonAsync<AccountResponse>($"/api/accounts/{id}", Json))!;
