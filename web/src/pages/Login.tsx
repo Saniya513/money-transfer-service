@@ -51,7 +51,7 @@ export default function Login() {
       </section>
       <aside className="demo card">
         <h2>Try the demo</h2>
-        <p className="muted">Made-up users, created when the app runs in demo mode.</p>
+        <p className="muted">Sign in as any of these made-up users to look around.</p>
         <ul>
           <li><button className="link" onClick={() => fillDemo('alice')}>alice@example.com</button> customer with two accounts</li>
           <li><button className="link" onClick={() => fillDemo('bob')}>bob@example.com</button> customer</li>

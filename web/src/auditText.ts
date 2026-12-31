@@ -7,6 +7,10 @@ export const actionLabel: Record<string, string> = {
   LoginFailed: 'Failed sign-in',
   AccountOpened: 'Account opened',
   AccountClosed: 'Account closed',
+  AccountCloseRequested: 'Asked to close account',
+  AccountCloseRejected: 'Close request rejected',
+  AccountApproved: 'Account approved',
+  AccountDeclined: 'Account declined',
   AccountFrozen: 'Account frozen',
   AccountUnfrozen: 'Account unfrozen',
   Deposit: 'Deposit',
@@ -18,13 +22,13 @@ export const actionLabel: Record<string, string> = {
 }
 
 export const isBadAction = (action: string) =>
-  ['LoginFailed', 'TransferRejected', 'TransferReversed', 'AccountFrozen', 'TransferHeld'].includes(action)
+  ['LoginFailed', 'AccountDeclined', 'TransferRejected', 'TransferReversed', 'AccountFrozen', 'TransferHeld'].includes(action)
 
 /** "::ffff:172.19.0.1" (an IPv4 address written the IPv6 way) becomes "172.19.0.1". */
 export const cleanIp = (ip: string | null) => ip?.replace(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i, '$1') ?? null
 
 interface Details {
-  amount?: number; from?: string; to?: string; reason?: string; accountNumber?: string; type?: string | number
+  amount?: number; status?: string; from?: string; to?: string; reason?: string; accountNumber?: string; type?: string | number
   flags?: { code: string }[]
 }
 
@@ -45,8 +49,12 @@ function sentence(e: AuditEntry): string {
     case 'UserRegistered': return 'New customer profile.'
     case 'LoginSucceeded': return ''
     case 'LoginFailed': return 'Wrong email or password.'
-    case 'AccountOpened': return `Opened ${accountType(d.type)}account ${d.accountNumber}.`
+    case 'AccountOpened': return `Opened ${accountType(d.type)}account ${d.accountNumber}.${d.status === 'Pending' ? ' Waiting for approval.' : ''}`
     case 'AccountClosed': return `Closed account ${d.accountNumber}.`
+    case 'AccountCloseRequested': return `Asked to close account ${d.accountNumber}. Waiting for an admin.`
+    case 'AccountCloseRejected': return `Rejected the request to close ${d.accountNumber}. It's active again. Reason: ${d.reason}`
+    case 'AccountApproved': return `Approved new account ${d.accountNumber}. It can be used now.`
+    case 'AccountDeclined': return `Declined new account ${d.accountNumber}. Reason: ${d.reason}`
     case 'AccountFrozen': return `Froze account ${d.accountNumber}.`
     case 'AccountUnfrozen': return `Unfroze account ${d.accountNumber}.`
     case 'Deposit': return `Pretend deposit of ${amount} into ${d.accountNumber}.`

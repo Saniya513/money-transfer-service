@@ -1,6 +1,8 @@
-import { statusLabel, type TransactionStatus } from '../api'
+import { accountStatusLabel, statusLabel, type AccountStatus, type TransactionStatus } from '../api'
 
-export default function Badge({ status }: { status: TransactionStatus | 'Active' | 'Frozen' | 'Closed' }) {
-  const label = status === 'Active' || status === 'Frozen' || status === 'Closed' ? status : statusLabel(status)
+const accountStatuses: string[] = ['Active', 'Frozen', 'Closed', 'Pending', 'Declined', 'Closing']
+
+export default function Badge({ status }: { status: TransactionStatus | AccountStatus }) {
+  const label = accountStatuses.includes(status) ? accountStatusLabel(status as AccountStatus) : statusLabel(status as TransactionStatus)
   return <span className={`badge ${status.toLowerCase()}`}>{label}</span>
 }

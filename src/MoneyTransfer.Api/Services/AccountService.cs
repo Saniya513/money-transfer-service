@@ -28,7 +28,8 @@ public class AccountService(AppDbContext db, AuditLogger audit, IOptions<LimitsO
     /// Opens an account. Needs an Idempotency-Key, so a double click or a retry opens one account,
     /// not two: the same key returns the account it already opened.
     /// </summary>
-    public async Task<OpenAccountResult> OpenAsync(Guid userId, OpenAccountRequest request, string? idempotencyKey, CancellationToken ct)
+    /// <param name="preApproved">True for accounts the app creates itself (demo data), which skip the admin review.</param>
+    public async Task<OpenAccountResult> OpenAsync(Guid userId, OpenAccountRequest request, string? idempotencyKey, CancellationToken ct, bool preApproved = false)
     {
         Idempotency.ValidateKey(idempotencyKey);
         var key = idempotencyKey!;
@@ -45,7 +46,7 @@ public class AccountService(AppDbContext db, AuditLogger audit, IOptions<LimitsO
             // Lock the customer's row, so two requests at once can't both get under the account limit.
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM users WHERE id = {userId} FOR UPDATE", ct);
 
-            if (await db.Accounts.CountAsync(a => a.OwnerId == userId && a.Status != AccountStatus.Closed, ct) >= MaxAccountsPerCustomer)
+            if (await db.Accounts.CountAsync(a => a.OwnerId == userId && a.Status != AccountStatus.Closed && a.Status != AccountStatus.Declined, ct) >= MaxAccountsPerCustomer)
                 throw AppException.Conflict($"You can have at most {MaxAccountsPerCustomer} open accounts.");
 
             var account = new Account
@@ -56,9 +57,10 @@ public class AccountService(AppDbContext db, AuditLogger audit, IOptions<LimitsO
                 Currency = Money.Currency,
                 CreatedAt = clock.GetUtcNow(),
                 IdempotencyKey = key,
+                Status = preApproved || !limits.Value.AccountChangesNeedApproval ? AccountStatus.Active : AccountStatus.Pending,
             };
             db.Accounts.Add(account);
-            audit.Add(AuditActions.AccountOpened, nameof(Account), account.Id, new { account.AccountNumber, account.Type });
+            audit.Add(AuditActions.AccountOpened, nameof(Account), account.Id, new { account.AccountNumber, type = account.Type.ToString(), status = account.Status.ToString() });
             try
             {
                 await db.SaveChangesAsync(ct);
@@ -92,8 +94,10 @@ public class AccountService(AppDbContext db, AuditLogger audit, IOptions<LimitsO
         // The lock makes a transfer or deposit that is running right now finish first, so the balance we check is final.
         var account = (await RowLocks.LockAccountsAsync(db, [accountId], ct))[accountId];
 
-        if (account.Status == AccountStatus.Closed)
+        if (account.Status is AccountStatus.Closed or AccountStatus.Declined)
             throw AppException.Conflict("This account is already closed.");
+        if (account.Status == AccountStatus.Closing)
+            throw AppException.Conflict("This account is already waiting to be closed.");
         if (account.Status == AccountStatus.Frozen)
             throw AppException.Conflict("A frozen account can't be closed. Contact support.");
         if (account.Balance != 0)
@@ -101,9 +105,19 @@ public class AccountService(AppDbContext db, AuditLogger audit, IOptions<LimitsO
         if (await db.Transactions.AnyAsync(t => t.Status == TransactionStatus.OnHold && (t.FromAccountId == accountId || t.ToAccountId == accountId), ct))
             throw AppException.Conflict("This account has a transfer waiting for review. Try again once it's decided.");
 
-        account.Status = AccountStatus.Closed;
-        account.ClosedAt = clock.GetUtcNow();
-        audit.Add(AuditActions.AccountClosed, nameof(Account), account.Id, new { account.AccountNumber });
+        // An account that was never approved can be cancelled straight away. Closing a working account
+        // goes to an admin first; while it waits, it can't send or receive, so the balance stays at $0.
+        if (account.Status == AccountStatus.Active && limits.Value.AccountChangesNeedApproval)
+        {
+            account.Status = AccountStatus.Closing;
+            audit.Add(AuditActions.AccountCloseRequested, nameof(Account), account.Id, new { account.AccountNumber });
+        }
+        else
+        {
+            account.Status = AccountStatus.Closed;
+            account.ClosedAt = clock.GetUtcNow();
+            audit.Add(AuditActions.AccountClosed, nameof(Account), account.Id, new { account.AccountNumber });
+        }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return account.ToResponse();
@@ -150,9 +164,7 @@ public class AccountService(AppDbContext db, AuditLogger audit, IOptions<LimitsO
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         var account = (await RowLocks.LockAccountsAsync(db, [accountId], ct))[accountId];
         if (account.Status != AccountStatus.Active)
-            throw AppException.Conflict(account.Status == AccountStatus.Closed
-                ? "This account is closed."
-                : "This account is frozen. Contact support.");
+            throw AppException.Conflict(Account.WhyNotUsable(account.Status));
 
         var now = clock.GetUtcNow();
         account.Balance += request.Amount;

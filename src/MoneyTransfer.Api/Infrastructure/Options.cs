@@ -17,6 +17,8 @@ public class LimitsOptions
     public decimal MaxTransferAmount { get; set; } = 50_000m;
     /// <summary>Largest single pretend deposit, so the demo stays realistic.</summary>
     public decimal MaxDepositAmount { get; set; } = 10_000m;
+    /// <summary>New accounts, and requests to close one, wait for an admin to approve them.</summary>
+    public bool AccountChangesNeedApproval { get; set; } = true;
 }
 
 public class FraudOptions

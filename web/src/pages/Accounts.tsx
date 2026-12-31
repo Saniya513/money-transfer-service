@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, money, type Account, type AccountType } from '../api'
+import { api, isFinished, money, type Account, type AccountType } from '../api'
 import Badge from '../components/Badge'
 import ConfirmDialog from '../components/ConfirmDialog'
 import ErrorNote from '../components/ErrorNote'
@@ -32,8 +32,8 @@ export default function Accounts() {
     }
   }
 
-  const active = accounts?.filter(a => a.status !== 'Closed') ?? []
-  const closed = accounts?.filter(a => a.status === 'Closed') ?? []
+  const active = accounts?.filter(a => !isFinished(a.status)) ?? []
+  const closed = accounts?.filter(a => isFinished(a.status)) ?? []
   const total = active.reduce((sum, a) => sum + a.balance, 0)
 
   return (
@@ -59,7 +59,7 @@ export default function Accounts() {
 
       {closed.length > 0 && (
         <details className="closed-list">
-          <summary>Closed accounts ({closed.length})</summary>
+          <summary>Closed or declined accounts ({closed.length})</summary>
           <div className="grid">{closed.map(a => <AccountCard key={a.id} a={a} />)}</div>
         </details>
       )}
@@ -72,7 +72,7 @@ export default function Accounts() {
         onConfirm={confirmOpen}
         onCancel={() => setOpenKey(null)}
       >
-        <p className="muted">It starts with a $0 balance. You can have up to 5 open accounts, and you can close an empty one later.</p>
+        <p className="muted">Our team reviews every new account before it can be used, usually within one business day. It starts with a $0 balance. You can have up to 5 accounts, and you can close an empty one later.</p>
       </ConfirmDialog>
     </>
   )
@@ -80,10 +80,11 @@ export default function Accounts() {
 
 function AccountCard({ a }: { a: Account }) {
   return (
-    <Link to={`/accounts/${a.id}`} className={`account card ${a.status === 'Closed' ? 'is-closed' : ''}`}>
+    <Link to={`/accounts/${a.id}`} className={`account card ${isFinished(a.status) ? 'is-closed' : ''}`}>
       <div className="row between"><span className="muted">{a.type}</span>{a.status !== 'Active' && <Badge status={a.status} />}</div>
       <div className="balance">{money(a.balance)}</div>
       <div className="mono muted">{a.accountNumber}</div>
+      {a.status === 'Pending' && <div className="muted small">You can use it once our team approves it.</div>}
     </Link>
   )
 }

@@ -2,7 +2,7 @@
 
 export type Role = 'Customer' | 'Admin'
 export type AccountType = 'Chequing' | 'Savings'
-export type AccountStatus = 'Active' | 'Frozen' | 'Closed'
+export type AccountStatus = 'Active' | 'Frozen' | 'Closed' | 'Pending' | 'Declined' | 'Closing'
 export type TransactionKind = 'Deposit' | 'Transfer'
 export type TransactionStatus = 'Completed' | 'Rejected' | 'OnHold' | 'Reversed'
 
@@ -116,7 +116,10 @@ export const api = {
   adminTransfer: (id: string) => request<AdminTransferDetails>('GET', `/api/admin/transfers/${id}`),
   approve: (id: string) => request<Transaction>('POST', `/api/admin/transfers/${id}/approve`),
   reject: (id: string, reason: string) => request<Transaction>('POST', `/api/admin/transfers/${id}/reject`, { reason }),
-  adminAccounts: (search: string) => request<AdminAccount[]>('GET', `/api/admin/accounts?search=${encodeURIComponent(search)}`),
+  adminAccounts: (search: string, status?: AccountStatus) =>
+    request<AdminAccount[]>('GET', `/api/admin/accounts?search=${encodeURIComponent(search)}${status ? `&status=${status}` : ''}`),
+  approveAccount: (id: string) => request<Account>('POST', `/api/admin/accounts/${id}/approve`),
+  declineAccount: (id: string, reason: string) => request<Account>('POST', `/api/admin/accounts/${id}/decline`, { reason }),
   freeze: (id: string, frozen: boolean) => request<Account>('POST', `/api/admin/accounts/${id}/${frozen ? 'freeze' : 'unfreeze'}`),
   auditLogs: (q: { actorEmail?: string; action?: string; page?: number }) => {
     const p = new URLSearchParams()
@@ -132,6 +135,9 @@ export const money = (n: number) => cad.format(n)
 export const when = (iso: string) =>
   new Date(iso).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })
 export const statusLabel = (s: TransactionStatus) => (s === 'OnHold' ? 'On hold' : s)
+export const accountStatusLabel = (s: AccountStatus) => (s === 'Pending' ? 'Waiting for approval' : s === 'Closing' ? 'Waiting to close' : s)
+/** Closed and declined accounts are finished: they're listed apart and don't count toward the limit. */
+export const isFinished = (s: AccountStatus) => s === 'Closed' || s === 'Declined'
 
 /** Rule codes in words, for the review team. */
 export const ruleName = (code: string) => ({

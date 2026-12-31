@@ -68,7 +68,9 @@ export default function SendMoney() {
       {step.kind === 'edit' && !accounts.some(a => a.status === 'Active') && (
         <div className="card stack">
           <h2>No account can send money right now</h2>
-          <p>{accounts.some(a => a.status === 'Frozen')
+          <p>{accounts.some(a => a.status === 'Pending') && !accounts.some(a => a.status === 'Frozen')
+            ? 'Your new account is waiting for approval. You can send money from it once our team approves it.'
+            : accounts.some(a => a.status === 'Frozen')
             ? 'Your account is frozen, so it can\'t send money until our team unfreezes it. Contact support if you think this is a mistake.'
             : <>You need an open account first. <Link to="/accounts">Open one</Link>.</>}</p>
         </div>
@@ -78,9 +80,9 @@ export default function SendMoney() {
         <form className="card stack" onSubmit={review}>
           <label>From
             <select id="fromAccount" value={fromId} onChange={e => setFromId(e.target.value)} required>
-              {accounts.filter(a => a.status !== 'Closed').map(a => (
+              {accounts.filter(a => a.status !== 'Closed' && a.status !== 'Declined').map(a => (
                 <option key={a.id} value={a.id} disabled={a.status !== 'Active'}>
-                  {a.type} {a.accountNumber} · {money(a.balance)}{a.status === 'Frozen' ? ' (frozen)' : ''}
+                  {a.type} {a.accountNumber} · {money(a.balance)}{a.status === 'Frozen' ? ' (frozen)' : a.status === 'Pending' ? ' (waiting for approval)' : a.status === 'Closing' ? ' (waiting to close)' : ''}
                 </option>
               ))}
             </select>

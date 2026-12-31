@@ -30,9 +30,18 @@ public class AdminController(AdminService admin) : ControllerBase
     public async Task<ActionResult<TransactionResponse>> Reject(Guid id, RejectRequest request, CancellationToken ct) =>
         Ok(await admin.RejectAsync(User.GetUserId(), id, request, ct));
 
+    /// <summary>Accounts, searched by number, email or name. Use status=Pending for new accounts waiting for approval.</summary>
     [HttpGet("accounts")]
-    public async Task<ActionResult<IReadOnlyList<AdminAccountResponse>>> Accounts(string? search, CancellationToken ct) =>
-        Ok(await admin.ListAccountsAsync(search, ct));
+    public async Task<ActionResult<IReadOnlyList<AdminAccountResponse>>> Accounts(string? search, AccountStatus? status, CancellationToken ct) =>
+        Ok(await admin.ListAccountsAsync(search, status, ct));
+
+    [HttpPost("accounts/{id:guid}/approve")]
+    public async Task<ActionResult<AccountResponse>> ApproveAccount(Guid id, CancellationToken ct) =>
+        Ok(await admin.ApproveAccountAsync(id, ct));
+
+    [HttpPost("accounts/{id:guid}/decline")]
+    public async Task<ActionResult<AccountResponse>> DeclineAccount(Guid id, RejectRequest request, CancellationToken ct) =>
+        Ok(await admin.DeclineAccountAsync(id, request, ct));
 
     [HttpPost("accounts/{id:guid}/freeze")]
     public async Task<ActionResult<AccountResponse>> Freeze(Guid id, CancellationToken ct) =>

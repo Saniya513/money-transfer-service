@@ -54,8 +54,13 @@ export default function AccountHistory() {
         <div>
           <h1>{account.type} <span className="mono muted">{account.accountNumber}</span></h1>
           <p className="balance">{money(account.balance)} {account.status !== 'Active' && <Badge status={account.status} />}</p>
-          {account.closedAt && <p className="muted">Closed on {when(account.closedAt)}. Its history stays here.</p>}
+          {account.closedAt && <p className="muted">{account.status === 'Declined' ? `Not approved (${when(account.closedAt)}).` : `Closed on ${when(account.closedAt)}. Its history stays here.`}</p>}
+          {account.status === 'Pending' && <p className="muted">Our team is reviewing this new account. You can add money and send from it once it's approved.</p>}
+          {account.status === 'Closing' && <p className="muted">You asked to close this account. Our team will confirm it soon. Until then it can't send or receive money.</p>}
         </div>
+        {account.status === 'Pending' && (
+          <button className="danger" disabled={busy} onClick={() => setConfirmClose(true)}>Cancel this account</button>
+        )}
         {account.status === 'Active' && (
           <div className="row wrap">
             <form className="row" onSubmit={deposit}>
@@ -91,14 +96,14 @@ export default function AccountHistory() {
       </div>
       <ConfirmDialog
         open={confirmClose}
-        title={`Close account ${account.accountNumber}?`}
-        confirmLabel="Close account"
+        title={account.status === 'Pending' ? `Cancel new account ${account.accountNumber}?` : `Close account ${account.accountNumber}?`}
+        confirmLabel={account.status === 'Pending' ? 'Cancel account' : 'Ask to close'}
         danger
         busy={busy}
         onConfirm={close}
         onCancel={() => setConfirmClose(false)}
       >
-        <p>It can't receive or send money after this, and it can't be reopened. Its history is kept.</p>
+        <p>{account.status === 'Pending' ? 'Our team will stop reviewing it, and it will be listed as closed.' : "Our team will review your request. While it waits, the account can't send or receive money. Once closed it can't be reopened, but its history is kept."}</p>
       </ConfirmDialog>
       {pages > 1 && (
         <div className="row pager">

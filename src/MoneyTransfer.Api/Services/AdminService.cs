@@ -137,9 +137,10 @@ public class AdminService(AppDbContext db, AuditLogger audit, TransferService tr
         return result;
     }
 
-    public async Task<IReadOnlyList<AdminAccountResponse>> ListAccountsAsync(string? search, CancellationToken ct)
+    public async Task<IReadOnlyList<AdminAccountResponse>> ListAccountsAsync(string? search, AccountStatus? status, CancellationToken ct)
     {
         var query = db.Accounts.AsNoTracking();
+        if (status is not null) query = query.Where(a => a.Status == status);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim().ToLowerInvariant();
@@ -150,14 +151,68 @@ public class AdminService(AppDbContext db, AuditLogger audit, TransferService tr
             .ToListAsync(ct);
     }
 
+    /// <summary>Lets a new account be used, or closes an account whose owner asked to close it.</summary>
+    public async Task<AccountResponse> ApproveAccountAsync(Guid accountId, CancellationToken ct) =>
+        await DecideAccountAsync(accountId, approve: true, reason: null, ct);
+
+    /// <summary>
+    /// Turns down a new account (it can never be used and no longer counts toward the limit), or
+    /// turns down a request to close one (it becomes active again).
+    /// </summary>
+    public async Task<AccountResponse> DeclineAccountAsync(Guid accountId, RejectRequest request, CancellationToken ct)
+    {
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrEmpty(reason) || reason.Length > 300)
+            throw AppException.BadRequest("Give a reason (up to 300 characters).");
+        return await DecideAccountAsync(accountId, approve: false, reason, ct);
+    }
+
+    private async Task<AccountResponse> DecideAccountAsync(Guid accountId, bool approve, string? reason, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        var account = (await RowLocks.LockAccountsAsync(db, [accountId], ct)).GetValueOrDefault(accountId)
+            ?? throw AppException.NotFound("Account not found.");
+        switch (account.Status, approve)
+        {
+            case (AccountStatus.Pending, true):
+                account.Status = AccountStatus.Active;
+                audit.Add(AuditActions.AccountApproved, nameof(Account), account.Id, new { account.AccountNumber });
+                break;
+            case (AccountStatus.Pending, false):
+                account.Status = AccountStatus.Declined;
+                account.ClosedAt = clock.GetUtcNow();
+                audit.Add(AuditActions.AccountDeclined, nameof(Account), account.Id, new { account.AccountNumber, reason });
+                break;
+            case (AccountStatus.Closing, true):
+                // Nothing can move money in or out while it waits, but check anyway: money is never closed away.
+                if (account.Balance != 0)
+                    throw AppException.Conflict($"This account still holds {Money.Format(account.Balance)}. Reject the request instead.");
+                account.Status = AccountStatus.Closed;
+                account.ClosedAt = clock.GetUtcNow();
+                audit.Add(AuditActions.AccountClosed, nameof(Account), account.Id, new { account.AccountNumber });
+                break;
+            case (AccountStatus.Closing, false):
+                account.Status = AccountStatus.Active;
+                audit.Add(AuditActions.AccountCloseRejected, nameof(Account), account.Id, new { account.AccountNumber, reason });
+                break;
+            default:
+                throw AppException.Conflict($"Only new accounts and accounts waiting to be closed can be approved or declined. This one is {account.Status}.");
+        }
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return account.ToResponse();
+    }
+
     public async Task<AccountResponse> SetFrozenAsync(Guid accountId, bool frozen, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         // Locking means a freeze waits for any transfer already in progress on this account to finish.
         var account = (await RowLocks.LockAccountsAsync(db, [accountId], ct)).GetValueOrDefault(accountId)
             ?? throw AppException.NotFound("Account not found.");
-        if (account.Status == AccountStatus.Closed)
-            throw AppException.Conflict("This account is closed, so it can't be frozen or unfrozen.");
+        if (account.Status is not (AccountStatus.Active or AccountStatus.Frozen))
+            throw AppException.Conflict(account.Status is AccountStatus.Pending or AccountStatus.Closing
+                ? "This account is waiting for a decision. Approve or decline it instead."
+                : "This account is closed, so it can't be frozen or unfrozen.");
         var target = frozen ? AccountStatus.Frozen : AccountStatus.Active;
         if (account.Status != target)
         {

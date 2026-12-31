@@ -65,7 +65,7 @@ public class TransferService(
         // Balance is read after the lock, so it's current.
         var problem =
             from.Status == AccountStatus.Frozen ? "Your account is frozen. Contact support." :
-            from.Status == AccountStatus.Closed ? "This account is closed." :
+            from.Status != AccountStatus.Active ? Account.WhyNotUsable(from.Status) :
             to.Status != AccountStatus.Active ? "The receiving account can't accept money right now." :
             from.Currency != to.Currency ? "Both accounts must use the same currency." :
             from.Balance < request.Amount ? "Not enough money in the account." :
