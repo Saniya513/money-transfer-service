@@ -65,7 +65,16 @@ export default function SendMoney() {
       <h1>Send money</h1>
       <ErrorNote error={error} />
 
-      {step.kind === 'edit' && (
+      {step.kind === 'edit' && !accounts.some(a => a.status === 'Active') && (
+        <div className="card stack">
+          <h2>No account can send money right now</h2>
+          <p>{accounts.some(a => a.status === 'Frozen')
+            ? 'Your account is frozen, so it can\'t send money until our team unfreezes it. Contact support if you think this is a mistake.'
+            : <>You need an open account first. <Link to="/accounts">Open one</Link>.</>}</p>
+        </div>
+      )}
+
+      {step.kind === 'edit' && accounts.some(a => a.status === 'Active') && (
         <form className="card stack" onSubmit={review}>
           <label>From
             <select id="fromAccount" value={fromId} onChange={e => setFromId(e.target.value)} required>
@@ -83,7 +92,7 @@ export default function SendMoney() {
           <label>Amount (CAD)
             <input id="amount" type="number" min="0.01" step="0.01" max="50000" value={amount} onChange={e => setAmount(e.target.value)} required />
           </label>
-          <label>Note <span className="muted">(optional)</span>
+          <label><span>Note <span className="muted">(optional)</span></span>
             <input id="note" maxLength={140} value={note} onChange={e => setNote(e.target.value)} />
           </label>
           <button className="primary" disabled={busy}>Review</button>
