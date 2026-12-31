@@ -4,7 +4,8 @@ public enum UserRole { Customer, Admin }
 
 public enum AccountType { Chequing, Savings }
 
-public enum AccountStatus { Active, Frozen }
+/// <summary>Closed: the customer closed it. It keeps its history but can't send, receive or take deposits.</summary>
+public enum AccountStatus { Active, Frozen, Closed, Pending, Declined, Closing }
 
 public enum TransactionKind { Deposit, Transfer }
 

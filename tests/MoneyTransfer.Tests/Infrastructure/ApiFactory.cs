@@ -37,6 +37,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Jwt:SigningKey", "test-signing-key-that-is-long-enough-1234567890");
         builder.UseSetting("RateLimiting:AuthPermitsPerMinute", "100000");
         builder.UseSetting("Demo:Seed", "false");
+        // Most tests use accounts straight away; AccountApprovalTests turns the approval step back on.
+        builder.UseSetting("Limits:AccountChangesNeedApproval", "false");
         foreach (var (key, value) in ExtraSettings) builder.UseSetting(key, value);
     }
 
@@ -84,5 +86,14 @@ public class RelaxedFraudApiFactory : ApiFactory
         ["Fraud:RapidFireMaxTransfers"] = "100000",
         ["Fraud:DailyLimit"] = "100000000",
         ["Fraud:BigFirstPaymentThreshold"] = "100000",
+    };
+}
+
+/// <summary>The normal setting: new accounts wait for an admin to approve them.</summary>
+public class ApprovalApiFactory : ApiFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Limits:AccountChangesNeedApproval"] = "true",
     };
 }

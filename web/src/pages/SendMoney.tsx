@@ -6,7 +6,7 @@ import ErrorNote from '../components/ErrorNote'
 
 type Step =
   | { kind: 'edit' }
-  | { kind: 'review'; key: string }                 // the Idempotency-Key for this one payment
+  | { kind: 'review'; key: string; repeat?: Transaction } // key = the Idempotency-Key for this one payment
   | { kind: 'network-error'; key: string }          // we don't know if it went through: retry with the SAME key
   | { kind: 'done'; result: Transaction }
 
@@ -30,10 +30,14 @@ export default function SendMoney() {
 
   const from = accounts.find(a => a.id === fromId)
 
-  const review = (e: FormEvent) => {
+  const review = async (e: FormEvent) => {
     e.preventDefault()
-    setError(null)
-    setStep({ kind: 'review', key: crypto.randomUUID() })
+    if (busy) return
+    setError(null); setBusy(true)
+    // Same amount to the same account a few minutes ago? Ask first, but don't block: it may be on purpose.
+    const repeat = await api.recentRepeat(to.trim(), Number(amount)).catch(() => null)
+    setBusy(false)
+    setStep({ kind: 'review', key: crypto.randomUUID(), repeat: repeat ?? undefined })
   }
 
   const send = async (key: string) => {
@@ -61,13 +65,24 @@ export default function SendMoney() {
       <h1>Send money</h1>
       <ErrorNote error={error} />
 
-      {step.kind === 'edit' && (
+      {step.kind === 'edit' && !accounts.some(a => a.status === 'Active') && (
+        <div className="card stack">
+          <h2>No account can send money right now</h2>
+          <p>{accounts.some(a => a.status === 'Pending') && !accounts.some(a => a.status === 'Frozen')
+            ? 'Your new account is waiting for approval. You can send money from it once our team approves it.'
+            : accounts.some(a => a.status === 'Frozen')
+            ? 'Your account is frozen, so it can\'t send money until our team unfreezes it. Contact support if you think this is a mistake.'
+            : <>You need an open account first. <Link to="/accounts">Open one</Link>.</>}</p>
+        </div>
+      )}
+
+      {step.kind === 'edit' && accounts.some(a => a.status === 'Active') && (
         <form className="card stack" onSubmit={review}>
           <label>From
             <select id="fromAccount" value={fromId} onChange={e => setFromId(e.target.value)} required>
-              {accounts.map(a => (
+              {accounts.filter(a => a.status !== 'Closed' && a.status !== 'Declined').map(a => (
                 <option key={a.id} value={a.id} disabled={a.status !== 'Active'}>
-                  {a.type} {a.accountNumber} · {money(a.balance)}{a.status !== 'Active' ? ' (frozen)' : ''}
+                  {a.type} {a.accountNumber} · {money(a.balance)}{a.status === 'Frozen' ? ' (frozen)' : a.status === 'Pending' ? ' (waiting for approval)' : a.status === 'Closing' ? ' (waiting to close)' : ''}
                 </option>
               ))}
             </select>
@@ -79,10 +94,10 @@ export default function SendMoney() {
           <label>Amount (CAD)
             <input id="amount" type="number" min="0.01" step="0.01" max="50000" value={amount} onChange={e => setAmount(e.target.value)} required />
           </label>
-          <label>Note <span className="muted">(optional)</span>
+          <label><span>Note <span className="muted">(optional)</span></span>
             <input id="note" maxLength={140} value={note} onChange={e => setNote(e.target.value)} />
           </label>
-          <button className="primary">Review</button>
+          <button className="primary" disabled={busy}>Review</button>
         </form>
       )}
 
@@ -95,12 +110,18 @@ export default function SendMoney() {
             <dt>Amount</dt><dd className="big-amount">{money(Number(amount))}</dd>
             {note && <><dt>Note</dt><dd>{note}</dd></>}
           </dl>
+          {step.kind === 'review' && step.repeat && (
+            <p className="warn" id="repeatWarning">
+              You already sent {money(step.repeat.amount)} to this account {minutesAgo(step.repeat.createdAt)}
+              {step.repeat.description ? ` ("${step.repeat.description}")` : ''}. Do you want to send it again?
+            </p>
+          )}
           {step.kind === 'network-error' && (
             <p className="warn">The connection dropped, so we don't know if this went through. Retrying is safe: it can't send the money twice.</p>
           )}
           <div className="row">
             <button className="primary" disabled={busy} onClick={() => send(step.key)}>
-              {busy ? 'Sending…' : step.kind === 'network-error' ? 'Retry safely' : 'Confirm and send'}
+              {busy ? 'Sending…' : step.kind === 'network-error' ? 'Retry safely' : step.repeat ? 'Yes, send again' : 'Confirm and send'}
             </button>
             <button disabled={busy} onClick={() => setStep({ kind: 'edit' })}>Back</button>
           </div>
@@ -112,13 +133,19 @@ export default function SendMoney() {
   )
 }
 
+function minutesAgo(iso: string) {
+  const mins = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000))
+  const time = new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return mins < 1 ? `just now (${time})` : `${mins} minute${mins === 1 ? '' : 's'} ago (${time})`
+}
+
 function Result({ t, onAgain }: { t: Transaction; onAgain: () => void }) {
   const title = { Completed: 'Money sent', OnHold: 'Sent for review', Rejected: 'Transfer not sent', Reversed: 'Transfer reversed' }[t.status]
   return (
     <div className={`card stack result ${t.status.toLowerCase()}`}>
       <div className="row between"><h2>{title}</h2><Badge status={t.status} /></div>
       <p className="big-amount">{money(t.amount)} <span className="muted">to</span> <span className="mono">{t.toAccountNumber}</span></p>
-      {t.status === 'OnHold' && <p>The money has left your account and will reach the receiver once our team checks it. If it's refused, you get it back.</p>}
+      {t.status === 'OnHold' && <p>This is a routine safety check, and it's usually quick. The money has left your account and will reach the receiver once our team approves it. If it isn't approved, you get it all back.</p>}
       {t.statusReason && <p>{t.statusReason}</p>}
       {t.flagReasons.length > 0 && t.status !== 'Rejected' && (
         <ul className="flags">{t.flagReasons.map(r => <li key={r.code}>{r.message}</li>)}</ul>

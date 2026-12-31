@@ -30,6 +30,12 @@ public class Transaction
     /// <summary>Why it was rejected or reversed, in plain words for the customer.</summary>
     public string? StatusReason { get; set; }
 
+    /// <summary>
+    /// Which system made the fraud decision: "fraud-alert-service" (the Java service), "local-rules"
+    /// (the built-in rules), or "local-rules-fallback" (built-in rules because the Java service didn't answer).
+    /// </summary>
+    public string? CheckedBy { get; set; }
+
     public Guid CreatedById { get; set; }
 
     /// <summary>

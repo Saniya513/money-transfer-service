@@ -74,7 +74,7 @@ public class AccountTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var client = await factory.RegisterCustomerAsync();
         for (var i = 0; i < 5; i++) await client.OpenAccountAsync();
-        var sixth = await client.PostAsJsonAsync("/api/accounts", new OpenAccountRequest(AccountType.Chequing), TestApi.Json);
+        var sixth = await client.OpenAccountRequestAsync();
         Assert.Equal(HttpStatusCode.Conflict, sixth.StatusCode);
     }
 

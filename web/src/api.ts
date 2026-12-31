@@ -2,7 +2,7 @@
 
 export type Role = 'Customer' | 'Admin'
 export type AccountType = 'Chequing' | 'Savings'
-export type AccountStatus = 'Active' | 'Frozen'
+export type AccountStatus = 'Active' | 'Frozen' | 'Closed' | 'Pending' | 'Declined' | 'Closing'
 export type TransactionKind = 'Deposit' | 'Transfer'
 export type TransactionStatus = 'Completed' | 'Rejected' | 'OnHold' | 'Reversed'
 
@@ -10,7 +10,7 @@ export interface User { id: string; email: string; fullName: string; role: Role 
 export interface AuthResponse { token: string; expiresAt: string; user: User }
 export interface Account {
   id: string; accountNumber: string; type: AccountType; currency: string
-  balance: number; status: AccountStatus; createdAt: string
+  balance: number; status: AccountStatus; createdAt: string; closedAt: string | null
 }
 export interface FlagReason { code: string; message: string }
 export interface Transaction {
@@ -26,6 +26,20 @@ export interface Paged<T> { items: T[]; page: number; pageSize: number; totalCou
 export interface AdminAccount {
   id: string; accountNumber: string; type: AccountType; balance: number; status: AccountStatus
   ownerEmail: string; ownerName: string; createdAt: string
+}
+export interface AdminTransfer {
+  id: string; status: TransactionStatus; amount: number; currency: string
+  fromAccountNumber: string; toAccountNumber: string; senderName: string; receiverName: string
+  description: string | null; flagReasons: FlagReason[]; statusReason: string | null; checkedBy: string | null
+  createdAt: string; reviewedAt: string | null
+}
+export interface ReviewParty {
+  accountId: string; accountNumber: string; type: AccountType; status: AccountStatus; balance: number
+  accountOpenedAt: string; ownerName: string; ownerEmail: string; customerSince: string
+}
+export interface AdminTransferDetails {
+  transfer: AdminTransfer; sender: ReviewParty; receiver: ReviewParty; reviewedByEmail: string | null
+  senderTransfersLast24h: number; senderSentLast24h: number; earlierBetweenThem: AdminTransfer[]
 }
 export interface AuditEntry {
   id: number; actorId: string | null; actorEmail: string | null; action: string; entityType: string
@@ -83,7 +97,12 @@ export const api = {
 
   accounts: () => request<Account[]>('GET', '/api/accounts'),
   account: (id: string) => request<Account>('GET', `/api/accounts/${id}`),
-  openAccount: (type: AccountType) => request<Account>('POST', '/api/accounts', { type }),
+  /** The key makes a double click or a retry open one account, not two. */
+  openAccount: (type: AccountType, key: string) => request<Account>('POST', '/api/accounts', { type }, { 'Idempotency-Key': key }),
+  closeAccount: (id: string) => request<Account>('POST', `/api/accounts/${id}/close`),
+  /** The same payment sent in the last 10 minutes, or null. Used to ask before sending it again. */
+  recentRepeat: (toAccountNumber: string, amount: number) =>
+    request<Transaction | null>('GET', `/api/transfers/recent-repeat?toAccountNumber=${encodeURIComponent(toAccountNumber)}&amount=${amount}`),
   history: (id: string, page = 1) => request<Paged<HistoryItem>>('GET', `/api/accounts/${id}/history?page=${page}&pageSize=20`),
   deposit: (id: string, amount: number, description: string, key: string) =>
     request<Transaction>('POST', `/api/accounts/${id}/deposits`, { amount, description }, { 'Idempotency-Key': key }),
@@ -93,10 +112,14 @@ export const api = {
     request<Transaction>('POST', '/api/transfers', { fromAccountId, toAccountNumber, amount, description }, { 'Idempotency-Key': key }),
 
   adminTransfers: (status?: TransactionStatus) =>
-    request<Transaction[]>('GET', `/api/admin/transfers${status ? `?status=${status}` : ''}`),
+    request<AdminTransfer[]>('GET', `/api/admin/transfers${status ? `?status=${status}` : ''}`),
+  adminTransfer: (id: string) => request<AdminTransferDetails>('GET', `/api/admin/transfers/${id}`),
   approve: (id: string) => request<Transaction>('POST', `/api/admin/transfers/${id}/approve`),
   reject: (id: string, reason: string) => request<Transaction>('POST', `/api/admin/transfers/${id}/reject`, { reason }),
-  adminAccounts: (search: string) => request<AdminAccount[]>('GET', `/api/admin/accounts?search=${encodeURIComponent(search)}`),
+  adminAccounts: (search: string, status?: AccountStatus) =>
+    request<AdminAccount[]>('GET', `/api/admin/accounts?search=${encodeURIComponent(search)}${status ? `&status=${status}` : ''}`),
+  approveAccount: (id: string) => request<Account>('POST', `/api/admin/accounts/${id}/approve`),
+  declineAccount: (id: string, reason: string) => request<Account>('POST', `/api/admin/accounts/${id}/decline`, { reason }),
   freeze: (id: string, frozen: boolean) => request<Account>('POST', `/api/admin/accounts/${id}/${frozen ? 'freeze' : 'unfreeze'}`),
   auditLogs: (q: { actorEmail?: string; action?: string; page?: number }) => {
     const p = new URLSearchParams()
@@ -112,3 +135,29 @@ export const money = (n: number) => cad.format(n)
 export const when = (iso: string) =>
   new Date(iso).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })
 export const statusLabel = (s: TransactionStatus) => (s === 'OnHold' ? 'On hold' : s)
+export const accountStatusLabel = (s: AccountStatus) => (s === 'Pending' ? 'Waiting for approval' : s === 'Closing' ? 'Waiting to close' : s)
+/** Closed and declined accounts are finished: they're listed apart and don't count toward the limit. */
+export const isFinished = (s: AccountStatus) => s === 'Closed' || s === 'Declined'
+
+/** Rule codes in words, for the review team. */
+export const ruleName = (code: string) => ({
+  LARGE_AMOUNT: 'Large amount',
+  RAPID_FIRE: 'Many transfers in a short time',
+  BIG_FIRST_PAYMENT: 'Big first payment to this receiver',
+  DAILY_LIMIT: 'Over the daily limit',
+  JUST_UNDER_LIMIT: 'Several amounts just under a review line',
+  NEW_ACCOUNT_BIG_SEND: 'Big transfer from a new account',
+} as Record<string, string>)[code] ?? code.replaceAll('_', ' ').toLowerCase()
+
+/** Which system made the fraud decision. */
+export const checkedByLabel = (source: string | null) => ({
+  'fraud-alert-service': 'Fraud Alert Service (Java)',
+  'local-rules': 'Built-in rules',
+  'local-rules-fallback': "Built-in rules (the Fraud Alert Service didn't answer)",
+} as Record<string, string>)[source ?? ''] ?? 'Not recorded (made before this was tracked)'
+
+/** "today", "1 day", "12 days" */
+export const ageInDays = (iso: string, at: string = new Date().toISOString()) => {
+  const days = Math.floor((new Date(at).getTime() - new Date(iso).getTime()) / 86_400_000)
+  return days <= 0 ? 'less than a day' : `${days} day${days === 1 ? '' : 's'}`
+}

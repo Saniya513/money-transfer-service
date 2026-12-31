@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, when, type AuditEntry, type Paged } from '../api'
 import ErrorNote from '../components/ErrorNote'
+import { actionLabel, cleanIp, describe, isBadAction } from '../auditText'
 
-const ACTIONS = ['UserRegistered', 'LoginSucceeded', 'LoginFailed', 'AccountOpened', 'AccountFrozen', 'AccountUnfrozen', 'Deposit',
+const ACTIONS = ['UserRegistered', 'LoginSucceeded', 'LoginFailed', 'AccountOpened', 'AccountClosed', 'AccountCloseRequested', 'AccountCloseRejected', 'AccountApproved', 'AccountDeclined', 'AccountFrozen', 'AccountUnfrozen', 'Deposit',
   'TransferCompleted', 'TransferHeld', 'TransferRejected', 'TransferApproved', 'TransferReversed']
 
 export default function AuditLog() {
@@ -27,7 +28,7 @@ export default function AuditLog() {
           <input id="auditEmail" placeholder="User email" value={actorEmail} onChange={e => setActorEmail(e.target.value)} />
           <select id="auditAction" value={action} onChange={e => setAction(e.target.value)} aria-label="Action">
             <option value="">All actions</option>
-            {ACTIONS.map(a => <option key={a}>{a}</option>)}
+            {ACTIONS.map(a => <option key={a} value={a}>{actionLabel[a] ?? a}</option>)}
           </select>
           <button>Search</button>
         </form>
@@ -40,9 +41,9 @@ export default function AuditLog() {
             {data?.items.map(e => (
               <tr key={e.id}>
                 <td className="nowrap">{when(e.createdAt)}</td>
-                <td>{e.actorEmail ?? <span className="muted">unknown</span>}<div className="muted small">{e.ipAddress}</div></td>
-                <td><span className={`tag ${e.action.includes('Failed') || e.action.includes('Rejected') || e.action.includes('Frozen') ? 'bad' : ''}`}>{e.action}</span></td>
-                <td className="details"><code>{e.details ?? `${e.entityType} ${e.entityId ?? ''}`}</code></td>
+                <td>{e.actorEmail ?? <span className="muted">unknown</span>}<div className="muted small">{cleanIp(e.ipAddress)}</div></td>
+                <td><span className={`tag ${isBadAction(e.action) ? 'bad' : ''}`} title={e.action}>{actionLabel[e.action] ?? e.action}</span></td>
+                <td className="details">{describe(e)}{e.details && <details className="raw"><summary>Stored data</summary><code>{e.details}</code></details>}</td>
               </tr>
             ))}
             {data?.items.length === 0 && <tr><td colSpan={4} className="muted center">No matching entries.</td></tr>}

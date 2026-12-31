@@ -15,12 +15,20 @@ public class AccountsController(AccountService accounts) : ControllerBase
     public async Task<ActionResult<IReadOnlyList<AccountResponse>>> List(CancellationToken ct) =>
         Ok(await accounts.ListAsync(User.GetUserId(), ct));
 
+    /// <summary>Open an account. Needs an Idempotency-Key header, so a double click opens only one.</summary>
     [HttpPost]
-    public async Task<ActionResult<AccountResponse>> Open(OpenAccountRequest request, CancellationToken ct)
+    public async Task<ActionResult<AccountResponse>> Open(
+        OpenAccountRequest request, [FromHeader(Name = MoneyResults.IdempotencyHeader)] string? idempotencyKey, CancellationToken ct)
     {
-        var account = await accounts.OpenAsync(User.GetUserId(), request, ct);
-        return CreatedAtAction(nameof(Get), new { id = account.Id }, account);
+        var result = await accounts.OpenAsync(User.GetUserId(), request, idempotencyKey, ct);
+        if (result.Replayed) Response.Headers["Idempotent-Replayed"] = "true";
+        return CreatedAtAction(nameof(Get), new { id = result.Account.Id }, result.Account);
     }
+
+    /// <summary>Close an empty account. It must have a $0 balance and no transfers on hold. History is kept.</summary>
+    [HttpPost("{id:guid}/close")]
+    public async Task<ActionResult<AccountResponse>> Close(Guid id, CancellationToken ct) =>
+        Ok(await accounts.CloseAsync(User.GetUserId(), id, ct));
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<AccountResponse>> Get(Guid id, CancellationToken ct) =>

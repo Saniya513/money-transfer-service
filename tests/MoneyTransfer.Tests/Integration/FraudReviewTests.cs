@@ -32,6 +32,61 @@ public class FraudReviewTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Customer_sees_a_plain_reason_without_the_limit_and_the_review_team_sees_the_full_one()
+    {
+        var (alice, _, _, _, held) = await HoldABigFirstPaymentAsync();
+
+        var customerReason = Assert.Single(held.FlagReasons);
+        Assert.Equal("We check large first payments to someone new.", customerReason.Message);
+        Assert.DoesNotContain("$", customerReason.Message);
+        var lookedUp = (await alice.GetFromJsonAsync<TransactionResponse>($"/api/transfers/{held.Id}", TestApi.Json))!;
+        Assert.Equal(customerReason.Message, Assert.Single(lookedUp.FlagReasons).Message);
+
+        var admin = await factory.CreateAdminAsync();
+        var queue = await admin.GetFromJsonAsync<List<TransactionResponse>>("/api/admin/transfers?status=OnHold", TestApi.Json);
+        var full = Assert.Single(queue!.Single(t => t.Id == held.Id).FlagReasons);
+        Assert.Equal("BIG_FIRST_PAYMENT", full.Code);
+        Assert.Contains("$3,000.00", full.Message);
+    }
+
+    [Fact]
+    public async Task Admin_sees_one_held_transfer_with_both_customers_and_their_history()
+    {
+        var alice = await factory.RegisterCustomerAsync();
+        var bob = await factory.RegisterCustomerAsync();
+        var from = await alice.OpenAccountAsync(deposit: 5_000);
+        var to = await bob.OpenAccountAsync(deposit: 100);
+        Assert.Equal(HttpStatusCode.Created, (await bob.TransferAsync(to.Id, from.AccountNumber, 40m, description: "Lunch")).StatusCode);
+        var held = await (await alice.TransferAsync(from.Id, to.AccountNumber, 3_000m, description: "Car")).ReadTransactionAsync();
+        Assert.Equal(TransactionStatus.OnHold, held.Status);
+
+        var admin = await factory.CreateAdminAsync();
+        var queue = await admin.GetFromJsonAsync<List<AdminTransferResponse>>("/api/admin/transfers?status=OnHold", TestApi.Json);
+        var row = queue!.Single(t => t.Id == held.Id);
+        Assert.False(string.IsNullOrEmpty(row.SenderName));
+        Assert.False(string.IsNullOrEmpty(row.ReceiverName));
+
+        var details = (await admin.GetFromJsonAsync<AdminTransferDetails>($"/api/admin/transfers/{held.Id}", TestApi.Json))!;
+        Assert.Equal(from.AccountNumber, details.Sender.AccountNumber);
+        Assert.Equal(to.AccountNumber, details.Receiver.AccountNumber);
+        Assert.Equal(row.SenderName, details.Sender.OwnerName);
+        Assert.Contains("@", details.Sender.OwnerEmail);
+        Assert.Equal("local-rules", details.Transfer.CheckedBy);
+        Assert.NotEmpty(details.Transfer.FlagReasons);
+        Assert.Contains("$", details.Transfer.FlagReasons[0].Message); // the full wording, not the customer one
+        Assert.Contains(details.EarlierBetweenThem, t => t.Description == "Lunch" && t.Amount == 40m);
+        Assert.DoesNotContain(details.EarlierBetweenThem, t => t.Id == held.Id);
+        Assert.Equal(1, details.SenderTransfersLast24h);
+        Assert.Equal(3_000m, details.SenderSentLast24h);
+        Assert.Equal(2_040m, details.Sender.Balance); // 5,000 + 40 from Bob - 3,000 held
+
+
+        // Customers can't use the admin view.
+        Assert.Equal(HttpStatusCode.Forbidden, (await alice.GetAsync($"/api/admin/transfers/{held.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/admin/transfers/{Guid.NewGuid()}")).StatusCode);
+    }
+
+    [Fact]
     public async Task Admin_approves_and_money_arrives()
     {
         var (_, _, bob, to, held) = await HoldABigFirstPaymentAsync();

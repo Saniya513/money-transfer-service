@@ -8,7 +8,8 @@ public record AuthResponse(string Token, DateTimeOffset ExpiresAt, UserResponse 
 public record UserResponse(Guid Id, string Email, string FullName, UserRole Role);
 
 public record OpenAccountRequest(AccountType Type);
-public record AccountResponse(Guid Id, string AccountNumber, AccountType Type, string Currency, decimal Balance, AccountStatus Status, DateTimeOffset CreatedAt);
+public record AccountResponse(Guid Id, string AccountNumber, AccountType Type, string Currency, decimal Balance, AccountStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt);
+public record OpenAccountResult(AccountResponse Account, bool Replayed);
 public record DepositRequest(decimal Amount, string? Description);
 
 public record HistoryItem(
@@ -43,5 +44,27 @@ public record TransactionResponse(
 public record MoneyResult(TransactionResponse Transaction, bool Replayed);
 
 public record RejectRequest(string Reason);
+
+/// <summary>A transfer in the admin review queue, with the names of both customers.</summary>
+public record AdminTransferResponse(
+    Guid Id, TransactionStatus Status, decimal Amount, string Currency,
+    string FromAccountNumber, string ToAccountNumber, string SenderName, string ReceiverName,
+    string? Description, IReadOnlyList<FlagReason> FlagReasons, string? StatusReason, string? CheckedBy,
+    DateTimeOffset CreatedAt, DateTimeOffset? ReviewedAt);
+
+/// <summary>One side of a transfer, as the review team sees it.</summary>
+public record ReviewParty(
+    Guid AccountId, string AccountNumber, AccountType Type, AccountStatus Status, decimal Balance,
+    DateTimeOffset AccountOpenedAt, string OwnerName, string OwnerEmail, DateTimeOffset CustomerSince);
+
+/// <summary>Everything an admin needs to decide on one held transfer.</summary>
+public record AdminTransferDetails(
+    AdminTransferResponse Transfer,
+    ReviewParty Sender,
+    ReviewParty Receiver,
+    string? ReviewedByEmail,
+    int SenderTransfersLast24h,
+    decimal SenderSentLast24h,
+    IReadOnlyList<AdminTransferResponse> EarlierBetweenThem);
 public record AdminAccountResponse(Guid Id, string AccountNumber, AccountType Type, decimal Balance, AccountStatus Status, string OwnerEmail, string OwnerName, DateTimeOffset CreatedAt);
 public record AuditLogResponse(long Id, Guid? ActorId, string? ActorEmail, string Action, string EntityType, string? EntityId, string? Details, string? IpAddress, DateTimeOffset CreatedAt);

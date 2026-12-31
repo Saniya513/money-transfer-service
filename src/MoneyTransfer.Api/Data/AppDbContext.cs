@@ -15,6 +15,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     /// <summary>The name of the unique index that blocks double charges. Services catch violations of it by name.</summary>
     public const string IdempotencyIndex = "ux_transactions_created_by_idempotency_key";
+    public const string AccountIdempotencyIndex = "ux_accounts_owner_idempotency_key";
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -38,6 +39,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(a => a.AccountNumber).IsUnique();
             e.Property(a => a.AccountNumber).HasMaxLength(10).IsFixedLength();
             e.Property(a => a.Currency).HasMaxLength(3).IsFixedLength();
+            e.HasIndex(a => a.OwnerId);
+            e.Property(a => a.IdempotencyKey).HasMaxLength(100);
+            e.HasIndex(a => new { a.OwnerId, a.IdempotencyKey }).IsUnique()
+                .HasFilter("idempotency_key IS NOT NULL").HasDatabaseName(AccountIdempotencyIndex);
             e.HasOne(a => a.Owner).WithMany(u => u.Accounts).HasForeignKey(a => a.OwnerId).OnDelete(DeleteBehavior.Restrict);
             // The last line of defence: even if the code had a bug, the database refuses a negative balance.
             e.ToTable(t => t.HasCheckConstraint("ck_accounts_balance_not_negative", "balance >= 0"));
@@ -58,6 +63,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(t => t.Currency).HasMaxLength(3).IsFixedLength();
             e.Property(t => t.Description).HasMaxLength(140);
             e.Property(t => t.StatusReason).HasMaxLength(300);
+            e.Property(t => t.CheckedBy).HasMaxLength(40);
             e.Property(t => t.FlagReasons)
                 .HasColumnType("jsonb")
                 .HasConversion(
