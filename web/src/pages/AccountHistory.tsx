@@ -4,6 +4,7 @@ import { api, money, when, type Account, type Paged, type HistoryItem } from '..
 import Badge from '../components/Badge'
 import ConfirmDialog from '../components/ConfirmDialog'
 import ErrorNote from '../components/ErrorNote'
+import Notice from '../components/Notice'
 
 export default function AccountHistory() {
   const { id = '' } = useParams()
@@ -54,13 +55,7 @@ export default function AccountHistory() {
         <div>
           <h1>{account.type} <span className="mono muted">{account.accountNumber}</span></h1>
           <p className="balance">{money(account.balance)} {account.status !== 'Active' && <Badge status={account.status} />}</p>
-          {account.status === 'Declined' && account.closedAt && (
-            <div className="note bad"><strong>This account wasn't approved</strong> ({when(account.closedAt)}).{account.reviewNote && <> Our team's note: “{account.reviewNote}”</>}</div>
-          )}
           {account.status === 'Closed' && account.closedAt && <p className="muted">Closed on {when(account.closedAt)}. Its history stays here.</p>}
-          {account.status === 'Active' && account.reviewNote && (
-            <div className="note"><strong>Your request to close this account wasn't approved.</strong> Our team's note: “{account.reviewNote}”</div>
-          )}
           {account.status === 'Pending' && <p className="muted">Our team is reviewing this new account. You can add money and send from it once it's approved.</p>}
           {account.status === 'Closing' && <p className="muted">You asked to close this account. Our team will confirm it soon. Until then it can't send or receive money.</p>}
         </div>
@@ -81,16 +76,32 @@ export default function AccountHistory() {
           </div>
         )}
       </div>
-      {account.status === 'Active' && account.balance !== 0 && <p className="hint">To close this account, move its money out first.</p>}
+      {account.status === 'Declined' && (
+        <Notice tone="warn" title="Application declined" rows={[
+          ['Reason', account.reviewNote ?? 'No reason was recorded.'],
+          ['Decision date', when(account.reviewedAt ?? account.closedAt ?? account.createdAt)],
+        ]}>
+          We reviewed your request for this {account.type.toLowerCase()} account and weren't able to approve it. It can't be used, and it doesn't count toward your account limit.
+        </Notice>
+      )}
+      {account.status === 'Active' && account.reviewNote && (
+        <Notice title="Close request not approved" rows={[
+          ['Reason', account.reviewNote],
+          ...(account.reviewedAt ? [['Decision date', when(account.reviewedAt)] as [string, string]] : []),
+        ]}>
+          We reviewed your request to close this account and kept it open. You can keep using it as normal, or ask again later.
+        </Notice>
+      )}
+      {account.status === 'Active' && account.balance !== 0 && <p className="hint below">To close this account, move its money out first.</p>}
       <ErrorNote error={error} />
       <div className="card flush">
         <table>
           <thead><tr><th>Date</th><th>Description</th><th>Status</th><th className="num">Amount</th><th className="num">Balance</th></tr></thead>
           <tbody>
             {history?.items.map(h => (
-              <tr key={h.id}>
+              <tr key={h.id} className="clickable" onClick={() => navigate(`/accounts/${id}/transactions/${h.transactionId}`)}>
                 <td className="nowrap">{when(h.createdAt)}</td>
-                <td>{h.description}</td>
+                <td><Link to={`/accounts/${id}/transactions/${h.transactionId}`} onClick={e => e.stopPropagation()} className="row-link">{h.description}</Link></td>
                 <td><Badge status={h.status} /></td>
                 <td className={`num ${h.amount < 0 ? 'out' : 'in'}`}>{h.amount > 0 ? '+' : ''}{money(h.amount)}</td>
                 <td className="num">{money(h.balanceAfter)}</td>

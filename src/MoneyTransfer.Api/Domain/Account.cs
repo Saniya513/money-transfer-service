@@ -32,6 +32,9 @@ public class Account
     /// </summary>
     public string? ReviewNote { get; set; }
 
+    /// <summary>When the admin made the decision that <see cref="ReviewNote"/> explains.</summary>
+    public DateTimeOffset? ReviewedAt { get; set; }
+
     /// <summary>
     /// The Idempotency-Key sent when the account was opened. Unique per owner, so a double click
     /// or a retry opens one account, not two.

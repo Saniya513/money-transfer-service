@@ -10,7 +10,7 @@ export interface User { id: string; email: string; fullName: string; role: Role 
 export interface AuthResponse { token: string; expiresAt: string; user: User }
 export interface Account {
   id: string; accountNumber: string; type: AccountType; currency: string
-  balance: number; status: AccountStatus; createdAt: string; closedAt: string | null; reviewNote: string | null
+  balance: number; status: AccountStatus; createdAt: string; closedAt: string | null; reviewNote: string | null; reviewedAt: string | null
 }
 export interface FlagReason { code: string; message: string }
 export interface Transaction {
@@ -21,6 +21,12 @@ export interface Transaction {
 export interface HistoryItem {
   id: number; transactionId: string; kind: TransactionKind; status: TransactionStatus
   amount: number; balanceAfter: number; description: string; createdAt: string
+}
+export interface LedgerLine { amount: number; balanceAfter: number; description: string; createdAt: string }
+export interface AccountTransaction {
+  transactionId: string; kind: TransactionKind; status: TransactionStatus; incoming: boolean; amount: number; currency: string
+  fromAccountNumber: string | null; toAccountNumber: string; description: string | null; statusReason: string | null
+  reasons: FlagReason[]; createdAt: string; reviewedAt: string | null; entries: LedgerLine[]
 }
 export interface Paged<T> { items: T[]; page: number; pageSize: number; totalCount: number }
 export interface AdminAccount {
@@ -103,6 +109,8 @@ export const api = {
   /** The same payment sent in the last 10 minutes, or null. Used to ask before sending it again. */
   recentRepeat: (toAccountNumber: string, amount: number) =>
     request<Transaction | null>('GET', `/api/transfers/recent-repeat?toAccountNumber=${encodeURIComponent(toAccountNumber)}&amount=${amount}`),
+  accountTransaction: (accountId: string, transactionId: string) =>
+    request<AccountTransaction>('GET', `/api/accounts/${accountId}/transactions/${transactionId}`),
   history: (id: string, page = 1) => request<Paged<HistoryItem>>('GET', `/api/accounts/${id}/history?page=${page}&pageSize=20`),
   deposit: (id: string, amount: number, description: string, key: string) =>
     request<Transaction>('POST', `/api/accounts/${id}/deposits`, { amount, description }, { 'Idempotency-Key': key }),

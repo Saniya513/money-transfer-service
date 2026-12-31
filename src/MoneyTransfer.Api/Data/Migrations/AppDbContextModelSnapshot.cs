@@ -70,6 +70,10 @@ namespace MoneyTransfer.Api.Data.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("review_note");
 
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)

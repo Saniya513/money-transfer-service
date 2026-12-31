@@ -3,6 +3,7 @@ import { useAuth } from './auth'
 import Login from './pages/Login'
 import Accounts from './pages/Accounts'
 import AccountHistory from './pages/AccountHistory'
+import TransactionDetails from './pages/TransactionDetails'
 import SendMoney from './pages/SendMoney'
 import ReviewQueue from './pages/ReviewQueue'
 import ReviewDetails from './pages/ReviewDetails'
@@ -52,6 +53,7 @@ export default function App() {
             <>
               <Route path="/accounts" element={<Accounts />} />
               <Route path="/accounts/:id" element={<AccountHistory />} />
+              <Route path="/accounts/:id/transactions/:transactionId" element={<TransactionDetails />} />
               <Route path="/send" element={<SendMoney />} />
               <Route path="*" element={<Navigate to="/accounts" replace />} />
             </>

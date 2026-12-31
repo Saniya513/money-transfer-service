@@ -8,7 +8,7 @@ public record AuthResponse(string Token, DateTimeOffset ExpiresAt, UserResponse 
 public record UserResponse(Guid Id, string Email, string FullName, UserRole Role);
 
 public record OpenAccountRequest(AccountType Type);
-public record AccountResponse(Guid Id, string AccountNumber, AccountType Type, string Currency, decimal Balance, AccountStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, string? ReviewNote);
+public record AccountResponse(Guid Id, string AccountNumber, AccountType Type, string Currency, decimal Balance, AccountStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, string? ReviewNote, DateTimeOffset? ReviewedAt);
 public record OpenAccountResult(AccountResponse Account, bool Replayed);
 public record DepositRequest(decimal Amount, string? Description);
 
@@ -21,6 +21,30 @@ public record HistoryItem(
     decimal BalanceAfter,
     string Description,
     DateTimeOffset CreatedAt);
+
+/// <summary>One money movement on this account's ledger.</summary>
+public record LedgerLine(decimal Amount, decimal BalanceAfter, string Description, DateTimeOffset CreatedAt);
+
+/// <summary>
+/// One deposit or transfer, as the owner of one account sees it. Only this account's side: the other
+/// account appears as a number, with nothing else about its owner. Fraud reasons use the customer
+/// wording and are shown to the sender only.
+/// </summary>
+public record AccountTransactionDetails(
+    Guid TransactionId,
+    TransactionKind Kind,
+    TransactionStatus Status,
+    bool Incoming,
+    decimal Amount,
+    string Currency,
+    string? FromAccountNumber,
+    string ToAccountNumber,
+    string? Description,
+    string? StatusReason,
+    IReadOnlyList<FlagReason> Reasons,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ReviewedAt,
+    IReadOnlyList<LedgerLine> Entries);
 
 public record PagedResponse<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
 
