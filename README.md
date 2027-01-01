@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/Saniya513/money-transfer-service/actions/workflows/ci.yml/badge.svg)](https://github.com/Saniya513/money-transfer-service/actions/workflows/ci.yml)
 
+**Live demo:** https://money-transfer-service-krca.onrender.com, connected to the live [Fraud Alert Service](https://github.com/Saniya513/fraud-alert-service). It's on a free plan, so the first load can take about a minute.
+
 A small banking app: customers open accounts and send money to each other, and an admin reviews transfers that the fraud rules hold. The backend is ASP.NET Core with PostgreSQL and the frontend is React + TypeScript.
 
 What I focused on is the part that's easy to get wrong with money: a transfer has to be all or nothing, a retry must never charge twice, and two transfers running at the same time must not spend the same balance.
