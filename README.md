@@ -82,7 +82,15 @@ The development demo password is `Demo1234!`. Swagger is at `/swagger`.
 
 Main settings (environment variables): `ConnectionStrings__Default` or `DATABASE_URL`, `Jwt__SigningKey` (32+ characters, required outside development), `Fraud__*` and `Limits__*`, `FraudService__BaseUrl` and `FraudService__ApiKey`, `Demo__Seed` and `Demo__Password`.
 
-There's a [`render.yaml`](render.yaml) for a free Render deploy (New → Blueprint).
+### Online (free)
+
+[`render.yaml`](render.yaml) runs it on Render's free plan with the database on Neon's free plan (Render's own free databases are deleted after 30 days):
+
+1. On https://neon.com, create a project `money-transfer` with a database `money_transfer`. Under **Connect**, turn connection pooling off and copy the connection string.
+2. On https://render.com, **New → Blueprint**, pick this repo, and fill in `DATABASE_URL` (the Neon string) and `Demo__Password`.
+3. To use the Java fraud service, deploy [fraud-alert-service](https://github.com/Saniya513/fraud-alert-service) first, then fill in `FraudService__BaseUrl` with its address and `FraudService__ApiKey` with its key. Left empty, the C# rules decide.
+
+Free services sleep after 15 minutes without visits. If the fraud service is asleep, the 2 second timeout runs out and the C# rules decide; the admin review page shows `local-rules-fallback` for those.
 
 ## Tests
 
